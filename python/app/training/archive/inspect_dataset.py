@@ -1,7 +1,7 @@
 import pickle
 from pathlib import Path
 
-DATASET_PATH = Path(__file__).resolve().parents[3] / "dataset" / "ResPlan.pkl"
+DATASET_PATH = Path(__file__).resolve().parents[4] / "dataset" / "ResPlan.pkl"
 
 print("=" * 60)
 print("Loading ResPlan Dataset")

@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 from shapely.geometry import Polygon, MultiPolygon
 
 # Dataset Path
-DATASET_PATH = Path(__file__).resolve().parents[3] / "dataset" / "ResPlan.pkl"
+DATASET_PATH = Path(__file__).resolve().parents[4] / "dataset" / "ResPlan.pkl"
 
 with open(DATASET_PATH, "rb") as f:
     data = pickle.load(f)

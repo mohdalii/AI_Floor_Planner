@@ -2,8 +2,8 @@ import pickle
 import csv
 from pathlib import Path
 
-DATASET_PATH = Path(__file__).resolve().parents[3] / "dataset" / "ResPlan.pkl"
-OUTPUT_PATH = Path(__file__).resolve().parents[3] / "dataset" / "training_features.csv"
+DATASET_PATH = Path(__file__).resolve().parents[4] / "dataset" / "ResPlan.pkl"
+OUTPUT_PATH = Path(__file__).resolve().parents[4] / "dataset" / "training_features.csv"
 
 ROOM_TYPES = [
     "bedroom",
