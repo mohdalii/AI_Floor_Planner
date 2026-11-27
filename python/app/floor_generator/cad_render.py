@@ -115,37 +115,36 @@ def fit_fontsize(text, box_w_m, box_h_m, pts_per_m, max_fs, min_fs,
 # Load real-world room data from a generate_floor_plan() result
 # --------------------------------------------------------------------------
 
+def _bbox(boxes):
+    """Tight (x0, y0, width, height) of a set of (cx, cy, w, h) boxes."""
+    x0 = min(float(b[0] - b[2] / 2) for b in boxes)
+    x1 = max(float(b[0] + b[2] / 2) for b in boxes)
+    y0 = min(float(b[1] - b[3] / 2) for b in boxes)
+    y1 = max(float(b[1] + b[3] / 2) for b in boxes)
+    return x0, y0, max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+
+
 def _real_rooms_from_result(result, use_raw=False):
     """Convert a generate_floor_plan() result dict into real-world-meter
     room dicts plus the rule-engine adjacency map, without touching the
-    solver's normalized [0,1] representation anywhere else in the project.
+    solver's normalized representation anywhere else in the project.
 
-    plot_width_m/plot_depth_m (used elsewhere, e.g. DXF export) reflect the
-    required *area* for this room list, not necessarily the exact footprint
-    the solver actually filled - the solved layout can legitimately not
-    reach every edge of that nominal rectangle. Drawing the full nominal
-    rectangle then leaves a visually confusing dead-space margin, so for
-    this rendering we crop to the tight bounding box of the rooms that were
-    actually placed and scale that box to real-world size using the same
-    plot_width_m/plot_depth_m as the conversion factor - room-to-room
-    proportions are unaffected, only the empty margin is trimmed.
+    plot_width_m/plot_depth_m (estimate_plot_dimensions_m in predict.py)
+    are the real-world size of the *solved* rooms' tight bounding box, so
+    they fix one meters-per-unit scale. That scale is applied to whichever
+    boxes are drawn, cropped to their own bounding box - rooms keep their
+    true size and the dimension lines match the reported plot.
     """
     plot_W = float(result["plot_width_m"])
     plot_D = float(result["plot_depth_m"])
     boxes = result["raw_boxes"] if use_raw else result["solved_boxes"]
     rooms = result["rooms"]
 
-    xs0 = [float(b[0] - b[2] / 2) for b in boxes]
-    xs1 = [float(b[0] + b[2] / 2) for b in boxes]
-    ys0 = [float(b[1] - b[3] / 2) for b in boxes]
-    ys1 = [float(b[1] + b[3] / 2) for b in boxes]
-    bbox_x0, bbox_x1 = min(xs0), max(xs1)
-    bbox_y0, bbox_y1 = min(ys0), max(ys1)
-    bbox_w = max(bbox_x1 - bbox_x0, 1e-6)
-    bbox_h = max(bbox_y1 - bbox_y0, 1e-6)
+    bbox_x0, bbox_y0, bbox_w, bbox_h = _bbox(boxes)
+    _, _, solved_w, solved_h = _bbox(result["solved_boxes"])
 
-    W = bbox_w * plot_W
-    D = bbox_h * plot_D
+    W = bbox_w * plot_W / solved_w
+    D = bbox_h * plot_D / solved_h
 
     real_rooms = {}
     for i, r in enumerate(rooms):

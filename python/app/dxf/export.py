@@ -16,9 +16,20 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def export_to_dxf(rooms, boxes, output_path, plot_width_m=None, plot_depth_m=None):
-    plot_width_m = plot_width_m or 10.0
-    plot_depth_m = plot_depth_m or 10.0
-    label_height = min(plot_width_m, plot_depth_m) * 0.02
+    # plot_width_m/plot_depth_m are the real-world size of the rooms' tight
+    # bounding box (estimate_plot_dimensions_m in predict.py), so that box
+    # is mapped onto them with its corner at the DXF origin. Without them,
+    # fall back to a uniform 10 m per normalized unit.
+    x0 = min(float(b[0] - b[2] / 2) for b in boxes)
+    x1 = max(float(b[0] + b[2] / 2) for b in boxes)
+    y0 = min(float(b[1] - b[3] / 2) for b in boxes)
+    y1 = max(float(b[1] + b[3] / 2) for b in boxes)
+    if plot_width_m and plot_depth_m:
+        sx = plot_width_m / max(x1 - x0, 1e-6)
+        sy = plot_depth_m / max(y1 - y0, 1e-6)
+    else:
+        sx = sy = 10.0
+    label_height = min((x1 - x0) * sx, (y1 - y0) * sy) * 0.02
 
     doc = ezdxf.new("R2010")
     msp = doc.modelspace()
@@ -27,10 +38,10 @@ def export_to_dxf(rooms, boxes, output_path, plot_width_m=None, plot_depth_m=Non
     doc.layers.add(name="LABELS", color=3)
 
     for room, box in zip(rooms, boxes):
-        cx = float(box[0]) * plot_width_m
-        cy = float(box[1]) * plot_depth_m
-        w = float(box[2]) * plot_width_m
-        h = float(box[3]) * plot_depth_m
+        cx = (float(box[0]) - x0) * sx
+        cy = (float(box[1]) - y0) * sy
+        w = float(box[2]) * sx
+        h = float(box[3]) * sy
         x1, y1 = cx - w / 2, cy - h / 2
         x2, y2 = cx + w / 2, cy + h / 2
 
