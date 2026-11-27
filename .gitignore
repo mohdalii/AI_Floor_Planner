@@ -91,6 +91,8 @@ dataset/*.rar
 
 dataset/training/*.json
 dataset/training/*.csv
+dataset/geometry_training/
+dataset/geometry_v2_training/
 
 dataset/training_samples.json
 dataset/resplan_graphs.json
