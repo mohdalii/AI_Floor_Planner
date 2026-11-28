@@ -1,0 +1,225 @@
+/* the 3D model: full screen, a drafting-style control strip over the view */
+
+.model-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #e9edf1;
+  color: var(--ink);
+  animation: model-in 0.25s var(--ease) both;
+}
+
+@keyframes model-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.model-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px 22px;
+  padding: 10px 16px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--ink);
+}
+
+.model-bar__title {
+  display: grid;
+  min-width: 0;
+}
+
+.model-bar__eyebrow {
+  font: 500 10px/1.2 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.model-bar__title strong {
+  overflow: hidden;
+  font-size: 19px;
+  font-stretch: 78%;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-bar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+
+.model-seg {
+  display: inline-flex;
+  border: 1px solid var(--ink);
+}
+
+.model-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 11px;
+  font: 600 11.5px/1 var(--font-sans);
+  font-stretch: var(--narrow);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  transition: background-color 0.12s, color 0.12s;
+}
+
+.model-seg button + button {
+  border-left: 1px solid var(--hair);
+}
+
+.model-seg button:hover {
+  background: var(--wash);
+}
+
+.model-seg button[aria-checked='true'],
+.model-seg button[aria-pressed='true'] {
+  color: var(--sheet);
+  background: var(--ink);
+}
+
+.model-seg button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.model-bar__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+}
+
+.model-bar__close:hover {
+  color: var(--sheet);
+  background: var(--ink);
+}
+
+.model-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.model-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  outline: none;
+}
+
+.model-canvas:active {
+  cursor: grabbing;
+}
+
+.model-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+
+.model-labels.is-hidden {
+  opacity: 0;
+}
+
+.model-label {
+  display: grid;
+  justify-items: center;
+  font-family: var(--font-sans);
+  color: #1f2226;
+  text-align: center;
+  text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 10px rgb(255 255 255 / 0.8);
+  white-space: nowrap;
+}
+
+.model-label__name {
+  font-size: 11.5px;
+  font-stretch: 80%;
+  font-weight: 680;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.model-label__size {
+  font: 500 10px var(--font-mono);
+  color: #4b4f55;
+}
+
+.model-message {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: 460px;
+  padding: 14px 18px;
+  font-size: 14px;
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+  transform: translate(-50%, -50%);
+}
+
+.model-message--bad {
+  top: auto;
+  bottom: 16px;
+  color: var(--red);
+  border-color: var(--red);
+  transform: translateX(-50%);
+}
+
+.model-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 7px 16px;
+  font: 500 11px var(--font-mono);
+  color: var(--ink-2);
+  background: var(--sheet);
+  border-top: 1px solid var(--hair);
+}
+
+.model-loading {
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 900px) {
+  .model-bar {
+    flex-wrap: wrap;
+  }
+
+  .model-bar__controls {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+  }
+
+  .model-bar__close {
+    margin-left: auto;
+  }
+}

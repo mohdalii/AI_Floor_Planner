@@ -220,6 +220,10 @@
   padding: 0 6px;
 }
 
+.tb-actions__row--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .tb-actions .btn .tb-actions__hint {
   margin-left: auto;
   font: 500 11px var(--font-mono);

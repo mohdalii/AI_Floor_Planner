@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Note, PageLoader } from '../components/Feedback'
+import { Loader, Note, PageLoader } from '../components/Feedback'
 import PlanEditor from '../components/editor/PlanEditor'
-import { ArrowLeft, Pencil, Printer } from '../components/icons'
+import { ArrowLeft, Cube, Pencil, Printer } from '../components/icons'
 import PlanSheet from '../components/sheet/PlanSheet'
 import useAuth from '../hooks/useAuth'
 import { errorMessage } from '../services/api'
@@ -11,6 +11,8 @@ import { downloadBlob, downloadJSON, slug } from '../utils/format'
 import { DEFAULT_REQUIREMENTS, SQFT_PER_M2 } from '../utils/requirements'
 import { writeSession } from '../utils/session'
 import './pages.css'
+
+const ModelViewer = lazy(() => import('../components/model3d/ModelViewer'))
 
 // saved requirements -> the planner's form
 function toForm(requirements = {}) {
@@ -40,6 +42,7 @@ export default function PlanDetailPage() {
   const [editing, setEditing] = useState(null)
   const [drawing, setDrawing] = useState(false) // the plan editor is open
   const [saving, setSaving] = useState(false)
+  const [model, setModel] = useState(false)
   const [downloading, setDownloading] = useState('')
 
   useEffect(() => {
@@ -163,10 +166,16 @@ export default function PlanDetailPage() {
       <button type="button" className="btn btn--ink" onClick={reopen} title="Open the brief and this plan in the planner">
         Reopen in the planner
       </button>
-      <button type="button" className="btn" onClick={() => setDrawing(true)} title="Move walls, add rooms, doors and windows">
-        <Pencil />
-        Edit the drawing
-      </button>
+      <div className="tb-actions__row tb-actions__row--2">
+        <button type="button" className="btn" onClick={() => setDrawing(true)} title="Move walls, add rooms, doors and windows">
+          <Pencil />
+          Edit
+        </button>
+        <button type="button" className="btn" onClick={() => setModel(true)} title="The house in 3D, furnished, on its plot">
+          <Cube />
+          3D model
+        </button>
+      </div>
       <div className="tb-actions__row">
         {['png', 'dxf', 'json'].map((format) => (
           <button key={format} type="button" className="btn btn--sm" onClick={() => download(format)} disabled={Boolean(downloading)}>
@@ -206,6 +215,11 @@ export default function PlanDetailPage() {
       ) : (
         <PlanSheet plan={saved.plan} project={saved.name} projectEditor={projectEditor} rev={variant} client={user?.name}
           date={saved.createdAt} actions={actions} animate />
+      )}
+      {model && (
+        <Suspense fallback={<div className="model-fallback"><Loader label="Loading the 3D model" /></div>}>
+          <ModelViewer plan={saved.plan} title={saved.name} onClose={() => setModel(false)} />
+        </Suspense>
       )}
     </div>
   )

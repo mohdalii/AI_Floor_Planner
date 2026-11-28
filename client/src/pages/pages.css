@@ -33,6 +33,16 @@
   }
 }
 
+/* shown while the 3D viewer loads */
+.model-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: #e9edf1;
+}
+
 /* while the plan is edited it gets the whole width */
 .planner.planner--editing {
   grid-template-columns: minmax(0, 1fr);

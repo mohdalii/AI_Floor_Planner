@@ -1,9 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import BriefForm from '../components/brief/BriefForm'
-import { Note } from '../components/Feedback'
+import { Loader, Note } from '../components/Feedback'
 import PlanEditor from '../components/editor/PlanEditor'
-import { Pencil, Printer, Shuffle } from '../components/icons'
+import { Cube, Pencil, Printer, Shuffle } from '../components/icons'
 import Drafting from '../components/sheet/Drafting'
 import EmptySheet from '../components/sheet/EmptySheet'
 import PlanSheet from '../components/sheet/PlanSheet'
@@ -14,6 +14,9 @@ import { downloadBlob, downloadJSON, revLetter, slug } from '../utils/format'
 import { DEFAULT_REQUIREMENTS, describeRequirements, savedRequirements, toRequest } from '../utils/requirements'
 import { readSession, writeSession } from '../utils/session'
 import './pages.css'
+
+// three.js is loaded only when the 3D model is opened
+const ModelViewer = lazy(() => import('../components/model3d/ModelViewer'))
 
 const FORMATS = [
   ['png', 'PNG drawing with furniture'],
@@ -34,6 +37,7 @@ export default function PlannerPage() {
   const [saving, setSaving] = useState(false)
   const [downloading, setDownloading] = useState('')
   const [editing, setEditing] = useState(false)
+  const [model, setModel] = useState(false) // the 3D model is open
   const briefRef = useRef(null)
   const boardRef = useRef(null)
 
@@ -154,11 +158,18 @@ export default function PlannerPage() {
         Another layout
         <span className="tb-actions__hint">rev {revLetter(result.variant + 1)}</span>
       </button>
-      <button type="button" className="btn" onClick={startEditing} disabled={Boolean(busy)}
-        title="Move walls, add rooms, doors and windows">
-        <Pencil />
-        Edit the plan
-      </button>
+      <div className="tb-actions__row tb-actions__row--2">
+        <button type="button" className="btn" onClick={startEditing} disabled={Boolean(busy)}
+          title="Move walls, add rooms, doors and windows">
+          <Pencil />
+          Edit
+        </button>
+        <button type="button" className="btn" onClick={() => setModel(true)} disabled={Boolean(busy)}
+          title="The house in 3D, furnished, on its plot">
+          <Cube />
+          3D model
+        </button>
+      </div>
       <div className="tb-actions__row">
         {FORMATS.map(([format, title]) => (
           <button key={format} type="button" className="btn btn--sm" title={title} onClick={() => download(format)} disabled={Boolean(downloading)}>
@@ -228,6 +239,12 @@ export default function PlannerPage() {
           />
         ) : (
           <EmptySheet overlay={drafting} />
+        )}
+        {model && result && (
+          <Suspense fallback={<div className="model-fallback"><Loader label="Loading the 3D model" /></div>}>
+            <ModelViewer plan={result.plan} title={`${result.plan.title} residence · rev ${revLetter(result.variant)}`}
+              onClose={() => setModel(false)} />
+          </Suspense>
         )}
       </div>
     </div>

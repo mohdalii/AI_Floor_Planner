@@ -181,6 +181,15 @@ export function Shuffle(props) {
   )
 }
 
+export function Cube(props) {
+  return (
+    <Icon {...props}>
+      <path d="M8 1.8 13.8 5v6.2L8 14.4 2.2 11.2V5z" strokeLinejoin="round" />
+      <path d="M2.2 5 8 8.2 13.8 5M8 8.2v6.2" strokeLinejoin="round" />
+    </Icon>
+  )
+}
+
 // ---------- plan editor tools ----------
 
 export function PointerTool(props) {
