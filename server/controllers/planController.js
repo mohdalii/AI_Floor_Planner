@@ -2,7 +2,9 @@ const Plan = require('../models/Plan');
 const ml = require('../services/mlService');
 const HttpError = require('../utils/httpError');
 
-const REQUIREMENT_FIELDS = ['bedrooms', 'bathrooms', 'balconies', 'storages', 'variant'];
+const REQUIREMENT_FIELDS = ['bedrooms', 'bathrooms', 'balconies', 'storages', 'halls', 'variant'];
+// optional rooms: web form name -> generator name
+const OPTION_FIELDS = { separateDining: 'separate_dining', sitout: 'sitout' };
 
 // Requirements from the web form -> request for the Python service.
 function toGeneratorRequest(body = {}) {
@@ -10,6 +12,11 @@ function toGeneratorRequest(body = {}) {
   for (const field of REQUIREMENT_FIELDS) {
     if (body[field] !== undefined && body[field] !== '') {
       request[field] = Number(body[field]);
+    }
+  }
+  for (const [field, key] of Object.entries(OPTION_FIELDS)) {
+    if (body[field] !== undefined && body[field] !== '') {
+      request[key] = body[field] === true || body[field] === 'true';
     }
   }
   if (body.plotWidth && body.plotDepth) {

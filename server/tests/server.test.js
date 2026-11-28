@@ -100,6 +100,16 @@ describe('health and generation', () => {
     });
   });
 
+  test('forwards the optional rooms', async () => {
+    const { status } = await call('POST', '/api/plans/generate', {
+      body: { bedrooms: 3, bathrooms: 2, storages: 1, halls: '2', separateDining: true, sitout: 'false' },
+    });
+    assert.equal(status, 200);
+    assert.deepEqual(lastGenerateRequest, {
+      bedrooms: 3, bathrooms: 2, storages: 1, halls: 2, separate_dining: true, sitout: false,
+    });
+  });
+
   test('passes generator validation errors through as readable messages', async () => {
     const tooMany = await call('POST', '/api/plans/generate', { body: { bedrooms: 9 } });
     assert.equal(tooMany.status, 422);
