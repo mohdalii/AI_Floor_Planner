@@ -80,3 +80,28 @@ def test_cost_endpoints(client, plan_3bhk):
     assert set(rates["tiers"]) == {"basic", "standard", "premium"}
     premium = client.post("/cost/estimate", json={"plan": plan_3bhk, "quality": "premium"}).json()
     assert premium["total"] > plan_3bhk["cost"]["tiers"]["standard"]["total"]
+
+
+def test_rebuild_an_edited_plan(client):
+    plan = client.post("/plans/generate", json={"bedrooms": 2, "bathrooms": 1, "balconies": 1}).json()
+    width = plan["building"]["width"]
+    plan["rooms"].append({"id": "study_1", "type": "other", "label": "Study", "x": width, "y": 0.0,
+                          "width": 2.4, "depth": 3.0})
+    response = client.post("/plans/rebuild", json={"plan": plan})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["notes"] == []
+    rebuilt = body["plan"]
+    assert rebuilt["edited"] is True
+    assert rebuilt["building"]["width"] == pytest.approx(width + 2.4)
+    assert any(r["id"] == "study_1" for r in rebuilt["rooms"])
+    assert rebuilt["cost"]["total"] > plan["cost"]["total"]
+    reachable = next(c for c in rebuilt["checks"] if c["id"] == "reachable")
+    assert not reachable["passed"] and reachable["rooms"] == ["study_1"]
+
+
+def test_rebuild_rejects_a_plan_without_rooms(client):
+    assert client.post("/plans/rebuild", json={"plan": {}}).status_code == 422
+    response = client.post("/plans/rebuild", json={"plan": {"rooms": [], "building": {"width": 5, "depth": 5}}})
+    assert response.status_code == 422
+    assert "at least one room" in response.json()["detail"]

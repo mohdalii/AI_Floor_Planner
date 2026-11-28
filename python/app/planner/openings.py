@@ -141,6 +141,12 @@ class Geometry:
     def wall_thickness(self, orientation, coord, start, end):
         return self._wall_at(orientation, coord, start, end)[0]
 
+    def opens_out(self, orientation, coord, start, end):
+        """Whether a stretch of wall faces outside or onto a balcony or
+        sit-out - where a window lets in daylight."""
+        thickness, outside, _ = self._wall_at(orientation, coord, start, end)
+        return outside or thickness > INTERIOR_WALL + EPS
+
     def _end_clearance(self, orientation, value, coord):
         """Room a door needs from the end of a wall stretch: more where the
         wall it runs into is an outside wall, built inside the room."""
@@ -332,12 +338,14 @@ class Geometry:
         return self.window_at(leaf, orientation, coord, mid - width / 2, mid + width / 2)
 
     def window_at(self, leaf, orientation, coord, w0, w1):
-        """A window at an exact place on one of the room's walls."""
+        """A window at an exact place on one of the room's walls (an inside
+        wall too: the plan editor allows borrowed light)."""
         thickness, outside, inward = self._wall_at(orientation, coord, w0, w1)
         self._cut(orientation, coord, w0, w1)
         window = {"room": leaf, "orientation": orientation, "position": coord, "start": w0, "end": w1,
                   "width": w1 - w0,
-                  "rect": self._wall_rect(orientation, coord, w0, w1, max(thickness, EXTERIOR_WALL),
+                  "rect": self._wall_rect(orientation, coord, w0, w1,
+                                          max(thickness, EXTERIOR_WALL) if outside else thickness,
                                           inward if outside else None)}
         self.windows.append(window)
         return window

@@ -21,9 +21,10 @@ follows the plan rather than being a rectangle.
 
 import time
 
-from app.cost.estimator import estimate_cost
+from app.cost.estimator import estimate_cost, load_rates
 from app.ml.predict import build_room_list, predict_boxes
 from app.planner.builder import MAX_PLOT_SCALE, PASSAGE_ALLOWANCE, WALL_FACTOR, PlanError, build_plan
+from app.planner.editor import rebuild_plan
 from app.planner.evaluate import HARD
 from app.planner.program import front_side
 from app.planner.standards import (
@@ -147,3 +148,16 @@ def generate_plan(requirements, plot=None, variant=0, quality="standard", iterat
     }
     plan["cost"] = estimate_cost(plan, quality)
     return plan
+
+
+def edit_plan(plan, quality=None):
+    """A plan edited by hand, rebuilt (see planner/editor.py) and priced
+    again - at the quality it was priced at unless another is given.
+    Returns (plan, notes)."""
+    if quality is None:
+        quality = (plan.get("cost") or {}).get("quality") if isinstance(plan, dict) else None
+    if quality not in load_rates()["tiers"]:
+        quality = "standard"
+    rebuilt, notes = rebuild_plan(plan)
+    rebuilt["cost"] = estimate_cost(rebuilt, quality)
+    return rebuilt, notes

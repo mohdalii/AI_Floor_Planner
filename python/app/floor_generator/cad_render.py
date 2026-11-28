@@ -65,12 +65,22 @@ def draw_open_spaces(ax, plan, pts_per_m):
 
 def entry_door(plan):
     """Where you walk in from the road: the steps through the sit-out's
-    railing, or the main door when there is no sit-out. Either way an
-    opening in the front wall (y = 0)."""
+    railing, or the main door when there is no sit-out - not a side door
+    added in the plan editor, even one in the front wall."""
     doors = plan["doors"]
-    front = next((d for d in doors if d.get("from") == "outside" and d["orientation"] == "h"
-                  and abs(d["position"]) < 1e-6), None)
-    return front or next((d for d in doors if d["type"] == "entrance"), None)
+    types = {r["id"]: r["type"] for r in plan.get("rooms", [])}
+    outside = [d for d in doors if d.get("from") == "outside"]
+    tests = (
+        lambda d: d in outside and types.get(d["room"]) == "sitout",
+        lambda d: d in outside and d["type"] == "entrance",
+        lambda d: d["type"] == "entrance",
+        lambda d: d in outside and d["orientation"] == "h" and abs(d["position"]) < 1e-6,
+    )
+    for test in tests:
+        door = next((d for d in doors if test(d)), None)
+        if door is not None:
+            return door
+    return None
 
 
 def feet_inches(m):

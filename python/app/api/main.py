@@ -3,6 +3,7 @@ REST API for the floor planner.
 
     GET  /health             service and model status
     POST /plans/generate     requirements -> plan (rooms, walls, doors, windows, checks, cost)
+    POST /plans/rebuild      plan edited by hand -> plan redrawn, checked and priced again
     POST /plans/render.png   plan -> CAD-style drawing
     POST /plans/render.dxf   plan -> DXF drawing
     POST /cost/estimate      plan + quality tier -> cost estimate
@@ -26,7 +27,7 @@ from app.cost.estimator import estimate_cost, load_rates
 from app.dxf.export import export_dxf
 from app.floor_generator.cad_render import render_plan
 from app.ml.model import MODEL_PATH, load_model
-from app.pipeline import generate_plan
+from app.pipeline import edit_plan, generate_plan
 from app.planner.builder import PlanError
 
 # pyplot keeps global state, so drawings are rendered one at a time
@@ -70,6 +71,12 @@ class CostRequest(BaseModel):
     quality: Literal["basic", "standard", "premium"] = "standard"
 
 
+class EditRequest(BaseModel):
+    plan: dict = Field(description="The plan as edited: rooms, open_spaces (the parking), doors, windows, plot")
+    quality: Literal["basic", "standard", "premium"] | None = Field(
+        None, description="Price at this quality instead of the plan's own")
+
+
 def _check_plan(plan):
     missing = [k for k in PLAN_KEYS if k not in plan]
     if missing:
@@ -107,6 +114,17 @@ def generate(req: PlanRequest):
         return generate_plan(requirements, plot=plot, variant=req.variant, quality=req.quality)
     except PlanError as error:
         raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.post("/plans/rebuild")
+def rebuild(req: EditRequest):
+    if not isinstance(req.plan.get("rooms"), list):
+        raise HTTPException(status_code=422, detail="Send the edited plan with its rooms.")
+    try:
+        plan, notes = edit_plan(req.plan, req.quality)
+    except PlanError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return {"plan": plan, "notes": notes}
 
 
 @app.post("/plans/render.png")

@@ -36,6 +36,7 @@ DOOR_WIDTH = {
 
 WINDOW_WIDTH = {
     "living": 1.8,
+    "other": 1.2,
     "family": 1.5,
     "dining": 1.2,
     "bedroom": 1.5,
@@ -71,6 +72,9 @@ SPECS = {
     "family": RoomSpec(0.0, 7.5, 2.1, 2.6, 1.8),
     # covered sit-out (verandah) at the entrance, open on the road side
     "sitout": RoomSpec(0.0, 2.5, 1.2, 1.5, 3.5),
+    # any other room added in the plan editor: study, pooja room, utility...
+    "other": RoomSpec(0.0, 2.0, 1.2, 1.5, 3.0),
+    "passage": RoomSpec(0.0, 1.0, 1.0, 1.0, 20.0),
 }
 
 

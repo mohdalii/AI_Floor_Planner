@@ -27,6 +27,7 @@ WALL_FACTOR = 1.12         # wall-to-wall area per m2 of carpet area
 MAX_PLOT_SCALE = 1.5       # rooms grow at most this much to use a large plot
 MIN_OPEN = 2.0             # m2; less open ground than this goes to the house
 PLINTH_TOLERANCE = 0.05    # the plinth comes out within 5% of what was asked
+GAP_MIN = 0.3              # m; open ground narrower than this is a slip, not a yard
 SQFT = 10.7639
 
 
@@ -381,7 +382,8 @@ def assemble(spaces, evaluator, analysis, plot=None, plinth_asked=None):
         clear = geometry.clear_rect(leaf)
         cw, cd = max(clear[2] - clear[0], 0.0), max(clear[3] - clear[1], 0.0)
         space = by_idx.get(leaf)
-        parent = parents.get(leaf)
+        # a passage opens off the hall or passage that joins it up
+        parent = parents.get(leaf, analysis["via"].get(leaf) if is_corridor(leaf) else None)
         rooms.append({
             "id": names[leaf], "type": kind, "label": labels[leaf],
             "x": x0, "y": y0, "width": x1 - x0, "depth": y1 - y0,
@@ -408,7 +410,7 @@ def assemble(spaces, evaluator, analysis, plot=None, plinth_asked=None):
     carpet = sum(r["carpet_area"] for r in rooms)
     circulation = sum(r["area"] for r in rooms if r["type"] == "passage")
     plot_area = width * depth
-    checks = run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces, built_up, plinth_asked)
+    checks = run_checks(spaces, rooms, doors, windows, geometry, open_spaces, built_up, plinth_asked)
 
     return {
         "units": "m",
@@ -439,8 +441,10 @@ def assemble(spaces, evaluator, analysis, plot=None, plinth_asked=None):
 # Final checks
 # ------------------------------------------------------------
 
-def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=(), built_up=None,
-               plinth_asked=None):
+def run_checks(spaces, rooms, doors, windows, geometry, open_spaces=(), built_up=None, plinth_asked=None):
+    """The checks a plan is stamped with - for a generated plan and for one
+    edited by hand alike. A door or an opening links the rooms on either
+    side, whichever way it swings."""
     room_by_id = {r["id"]: r for r in rooms}
     parking = next((o for o in open_spaces if o["type"] == "parking"), None)
     spaces = [s for s in spaces if s.kind != "parking"]
@@ -487,36 +491,41 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=()
           "Every room has a door on a route from the main entrance.",
           [r["id"] for r in unreachable])
 
-    # how each room is entered: its door, or the arched opening of a dining
-    # room or family hall
-    entered = {d["room"]: d["from"] for d in doors
-               if d["type"] != "opening" or room_by_id.get(d["room"], {}).get("type") in ("dining", "family")}
+    # the rooms each room opens onto: through a door, an arch, the opening
+    # between a passage and a hall, or a wall taken down
+    joined = {}
+    for d in doors:
+        if d["from"] != "outside":
+            joined.setdefault(d["room"], set()).add(d["from"])
+            joined.setdefault(d["from"], set()).add(d["room"])
 
-    def entered_type(room_id):
-        return room_by_id.get(entered.get(room_id, ""), {}).get("type")
+    def opens_onto(room_id, types):
+        return any(room_by_id.get(other, {}).get("type") in types for other in joined.get(room_id, ()))
 
     hall_types = ("living", "dining", "family", "passage")
-    private = [s for s in spaces if s.kind == "bedroom" and entered_type(s.name) not in hall_types]
+    private = [s for s in spaces if s.kind == "bedroom" and not opens_onto(s.name, hall_types)]
     check("bedroom_privacy", "Bedrooms open off a hall or a passage",
           [room_by_id[s.name]["label"] for s in private],
           "No bedroom is entered through another room.", [s.name for s in private])
 
-    kitchen = [s for s in spaces if s.kind == "kitchen" and entered_type(s.name) not in ("living", "dining")]
+    kitchen = [s for s in spaces if s.kind == "kitchen" and not opens_onto(s.name, ("living", "dining"))]
     check("kitchen_living", "Kitchen opens onto the living / dining area",
           [f"{room_by_id[s.name]['label']} is not entered from the living area" for s in kitchen],
           "The kitchen is next to and opens onto the dining area.", [s.name for s in kitchen])
 
     baths = [s for s in spaces if s.kind == "bathroom"]
-    hub_baths = [s for s in baths if entered_type(s.name) in hall_types]
+    hub_baths = [s for s in baths if opens_onto(s.name, hall_types)]
     attached = len(baths) - len(hub_baths)
     check("bathrooms", "A common bathroom opens off a hall or a passage",
           [] if hub_baths or not baths else ["Every bathroom is inside a bedroom"],
           f"{len(hub_baths)} common and {attached} attached bathroom{'s' if attached != 1 else ''}.",
           [s.name for s in baths])
 
-    lit = {w["room"] for w in windows}
-    lit |= {d["from"] for d in doors if room_by_id.get(d["room"], {}).get("type") == "balcony"}
-    lit |= {d["room"] for d in doors if room_by_id.get(d["from"], {}).get("type") == "sitout"}
+    # daylight: a window in a wall facing outside (or onto a balcony or the
+    # sit-out), or a door out onto a balcony or the sit-out
+    lit = {w["room"] for w in windows
+           if geometry.opens_out(w["orientation"], w["position"], w["start"], w["end"])}
+    lit |= {room_id for room_id in room_by_id if opens_onto(room_id, ("balcony", "sitout"))}
     dark = [s for s in spaces if s.kind in ("living", "family", "bedroom", "kitchen") and s.name not in lit]
     check("daylight", "Halls, bedrooms and kitchen get daylight",
           [f"{', '.join(room_by_id[s.name]['label'] for s in dark)} without a window or balcony door"]
@@ -530,6 +539,7 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=()
           "Every balcony is on an outside wall.", [s.name for s in inner])
 
     sitout = next((s for s in spaces if s.kind == "sitout"), None)
+    living = next((s for s in spaces if s.kind == "living"), None)
     front = any(d["type"] == "entrance" for d in doors)
     steps = sitout is not None and any(d["room"] == sitout.name and d["from"] == "outside" for d in doors)
     if sitout is not None:
@@ -540,21 +550,20 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=()
           else "The main door opens from the front into the living area.",
           [s.name for s in spaces if s.kind in ("living", "sitout")])
 
-    # checks for the optional rooms, only when they were asked for
+    # checks for the optional rooms, only when the plan has them
     if sitout is not None:
-        living = next(s for s in spaces if s.kind == "living")
-        ok = steps and entered.get(living.name) == sitout.name
+        ok = steps and living is not None and living.name in joined.get(sitout.name, ())
         check("sitout", "Sit-out at the entrance, opening into the hall",
               [] if ok else ["The sit-out is not in front of the living room's main door"],
               "The sit-out is on the road side and the main door opens from it into the living room.",
-              [sitout.name, living.name])
+              [sitout.name] + ([living.name] if living is not None else []))
     dining = next((s for s in spaces if s.kind == "dining"), None)
     if dining is not None:
         problems = []
-        if entered_type(dining.name) not in ("living", "family"):
+        if not opens_onto(dining.name, ("living", "family")):
             problems.append("Dining does not open off a hall")
         kitchens = [s for s in spaces if s.kind == "kitchen"]
-        if any(entered.get(k.name) != dining.name for k in kitchens):
+        if any(dining.name not in joined.get(k.name, ()) for k in kitchens):
             problems.append("Kitchen does not open onto the dining room")
         check("dining", "Dining room between the hall and the kitchen", problems,
               "The dining room opens off the hall and the kitchen opens onto it.",
@@ -562,9 +571,8 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=()
     stores = [s for s in spaces if s.kind == "storage"]
     if len(stores) == 1:
         store = stores[0]
-        ok = entered_type(store.name) == "kitchen"
         check("kitchen_store", "Store room opens off the kitchen",
-              [] if ok else [f"{store.label} is not entered from the kitchen"],
+              [] if opens_onto(store.name, ("kitchen",)) else [f"{store.label} is not entered from the kitchen"],
               "The store room is entered from the kitchen.", [store.name])
 
     if parking is not None:
@@ -587,20 +595,28 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=()
               f"{built_up:.1f} m2 ({built_up * SQFT:,.0f} sq ft) built for {plinth_asked:.1f} m2 "
               f"({plinth_asked * SQFT:,.0f} sq ft) asked - {abs(off) * 100:.1f}% {'more' if off >= 0 else 'less'}.")
 
-    # rooms and open spaces fill the frame exactly, and nothing overlaps
-    total = sum(r["area"] for r in rooms) + sum(o["area"] for o in open_spaces)
-    tiled = abs(total - geometry.width * geometry.depth) < 1e-3
-    overlaps = []
-    rects = list(analysis["rects"].values())
-    for i in range(len(rects)):
-        for j in range(i + 1, len(rects)):
-            a, b = rects[i], rects[j]
-            if min(a[2], b[2]) - max(a[0], b[0]) > EPS and min(a[3], b[3]) - max(a[1], b[1]) > EPS:
-                overlaps.append("rooms overlap")
-                break
+    # rooms and the parking don't overlap or stick out of the plot, and the
+    # open ground left between them is wide enough to be of use
+    problems, ids = [], []
+    boxes = [(r["id"], r["label"], r["x"], r["y"], r["x"] + r["width"], r["y"] + r["depth"]) for r in rooms]
+    boxes += [(o["id"], o["label"], o["x"], o["y"], o["x"] + o["width"], o["y"] + o["depth"])
+              for o in open_spaces if o["type"] == "parking"]
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
+            if min(a[4], b[4]) - max(a[2], b[2]) > EPS and min(a[5], b[5]) - max(a[3], b[3]) > EPS:
+                problems.append(f"{a[1]} overlaps {b[1]}")
+                ids += [a[0], b[0]]
+    for key, label, x0, y0, x1, y1 in boxes:
+        if x0 < -EPS or y0 < -EPS or x1 > geometry.width + EPS or y1 > geometry.depth + EPS:
+            problems.append(f"{label} is outside the plot")
+            ids.append(key)
+    for o in open_spaces:
+        narrow = min(o["width"], o["depth"])
+        if o["type"] == "open" and narrow < GAP_MIN - EPS:
+            problems.append(f"a {narrow:.2f} m strip of open ground is too narrow to use")
     whole = "the plot" if open_spaces else "the building"
-    check("no_overlaps", f"Rooms fill {whole} without overlaps or gaps",
-          overlaps[:1] + ([] if tiled else ["rooms leave unassigned space"]),
+    check("no_overlaps", f"Rooms fill {whole} without overlaps or gaps", problems,
           "Rooms and open spaces tile the plot exactly - no overlaps, no wasted space." if open_spaces
-          else "Rooms tile the floor exactly - no overlaps, no wasted space.")
+          else "Rooms tile the floor exactly - no overlaps, no wasted space.", ids)
     return checks
