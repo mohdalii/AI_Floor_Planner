@@ -5,8 +5,9 @@ const requireDatabase = require('../middleware/requireDatabase');
 
 const router = express.Router();
 
-// generating, exporting and costing work without an account
+// generating, editing, exporting and costing work without an account
 router.post('/generate', plans.generate);
+router.post('/rebuild', plans.rebuild);
 router.post('/export/:format', plans.exportPlan);
 router.post('/estimate', plans.estimate);
 
@@ -15,7 +16,7 @@ router.use(requireDatabase, requireAuth);
 router.get('/', plans.list);
 router.post('/', plans.create);
 router.get('/:id', plans.show);
-router.patch('/:id', plans.rename);
+router.patch('/:id', plans.update);
 router.delete('/:id', plans.remove);
 
 module.exports = router;

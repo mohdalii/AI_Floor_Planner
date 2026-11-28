@@ -24,6 +24,7 @@ let generator;
 let server;
 let base;
 let lastGenerateRequest;
+let lastRebuildRequest;
 
 function startStubGenerator() {
   const stub = express();
@@ -40,6 +41,10 @@ function startStubGenerator() {
       return res.status(422).json({ detail: 'The plot is too small for these rooms.' });
     }
     res.json(SAMPLE_PLAN);
+  });
+  stub.post('/plans/rebuild', (req, res) => {
+    lastRebuildRequest = req.body;
+    res.json({ plan: { ...req.body.plan, edited: true }, notes: ['A window in Kitchen was taken out.'] });
   });
   stub.post('/plans/render.png', (req, res) => res.type('image/png').send(Buffer.from('89504e47', 'hex')));
   stub.post('/cost/estimate', (req, res) => res.json({ quality: req.body.quality, total: 42 }));
@@ -120,6 +125,18 @@ describe('health and generation', () => {
     const smallPlot = await call('POST', '/api/plans/generate', { body: { bedrooms: 2, plotWidth: 3, plotDepth: 4 } });
     assert.equal(smallPlot.status, 422);
     assert.match(smallPlot.data.message, /too small/);
+  });
+
+  test('sends edited plans back to be rebuilt', async () => {
+    const edited = { ...SAMPLE_PLAN, rooms: [...SAMPLE_PLAN.rooms, { id: 'study_1', type: 'other', label: 'Study' }] };
+    const { status, data } = await call('POST', '/api/plans/rebuild', { body: { plan: edited, quality: 'premium' } });
+    assert.equal(status, 200);
+    assert.deepEqual(lastRebuildRequest, { plan: edited, quality: 'premium' });
+    assert.equal(data.plan.edited, true);
+    assert.deepEqual(data.notes, ['A window in Kitchen was taken out.']);
+
+    const missing = await call('POST', '/api/plans/rebuild', { body: { plan: { title: 'no rooms' } } });
+    assert.equal(missing.status, 400);
   });
 
   test('exports drawings and estimates cost without an account', async () => {
@@ -214,6 +231,18 @@ describe('accounts and saved plans', () => {
 
     const blank = await call('PATCH', `/api/plans/${planId}`, { token, body: { name: '' } });
     assert.equal(blank.status, 400);
+
+    // an edited version replaces the plan and its summary
+    const edited = { ...SAMPLE_PLAN, edited: true, metrics: { built_up_area: 75.5, carpet_area: 61 },
+      checks: [{ id: 'reachable', passed: true }] };
+    const updated = await call('PATCH', `/api/plans/${planId}`, { token, body: { plan: edited } });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.plan.name, 'Renamed');
+    assert.equal(updated.data.plan.summary.builtUpArea, 75.5);
+    assert.equal(updated.data.plan.summary.checksPassed, 1);
+    assert.deepEqual((await call('GET', `/api/plans/${planId}`, { token })).data.plan.plan, edited);
+    assert.equal((await call('PATCH', `/api/plans/${planId}`, { token, body: { plan: { rooms: 'x' } } })).status, 400);
+    assert.equal((await call('PATCH', `/api/plans/${planId}`, { token, body: {} })).status, 400);
   });
 
   test("keeps plans private to their owner", async () => {

@@ -55,6 +55,12 @@ async function generatePlan(requirements) {
   return response.data;
 }
 
+// a plan edited by hand: redrawn, checked and priced again -> { plan, notes }
+async function rebuildPlan(plan, quality) {
+  const response = await call(() => client.post('/plans/rebuild', quality ? { plan, quality } : { plan }));
+  return response.data;
+}
+
 async function renderPlan(plan, format, title) {
   const response = await call(() =>
     client.post(`/plans/render.${format}`, { plan, title }, { responseType: 'arraybuffer' }),
@@ -76,4 +82,4 @@ async function health() {
   }
 }
 
-module.exports = { generatePlan, renderPlan, estimateCost, health, describe };
+module.exports = { generatePlan, rebuildPlan, renderPlan, estimateCost, health, describe };

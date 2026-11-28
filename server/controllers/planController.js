@@ -37,6 +37,15 @@ async function generate(req, res) {
   res.json(plan);
 }
 
+// the plan editor sends the plan as the user left it
+async function rebuild(req, res) {
+  const { plan, quality } = req.body || {};
+  if (!plan || !Array.isArray(plan.rooms)) {
+    throw new HttpError(400, 'Send the edited plan to rebuild.');
+  }
+  res.json(await ml.rebuildPlan(plan, quality));
+}
+
 async function exportPlan(req, res) {
   const { format } = req.params;
   if (!['png', 'dxf'].includes(format)) {
@@ -107,11 +116,26 @@ async function show(req, res) {
   res.json({ plan: plan.toJSON() });
 }
 
-async function rename(req, res) {
+// rename a saved plan, or replace it with an edited version
+async function update(req, res) {
+  const body = req.body || {};
+  if (body.name === undefined && body.plan === undefined) {
+    throw new HttpError(400, 'Send a new name or the edited plan.');
+  }
+  if (body.plan !== undefined && (!body.plan || !Array.isArray(body.plan.rooms))) {
+    throw new HttpError(400, 'Send the edited plan to save.');
+  }
   const plan = await findOwned(req);
-  plan.name = (req.body || {}).name;
+  if (body.name !== undefined) {
+    plan.name = body.name;
+  }
+  if (body.plan !== undefined) {
+    plan.plan = body.plan;
+    plan.markModified('plan');
+    plan.summary = Plan.summarise(body.plan);
+  }
   await plan.save();
-  res.json({ plan: { id: plan.id, name: plan.name, updatedAt: plan.updatedAt } });
+  res.json({ plan: { id: plan.id, name: plan.name, summary: plan.summary, updatedAt: plan.updatedAt } });
 }
 
 async function remove(req, res) {
@@ -120,4 +144,4 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { generate, exportPlan, estimate, list, create, show, rename, remove, toGeneratorRequest };
+module.exports = { generate, rebuild, exportPlan, estimate, list, create, show, update, remove, toGeneratorRequest };
