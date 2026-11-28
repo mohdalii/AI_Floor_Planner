@@ -11,7 +11,7 @@ const SAMPLE_PLAN = {
   title: '2 BHK',
   building: { width: 8.5, depth: 8.1, area: 68.85 },
   rooms: [{ id: 'living_1', type: 'living', label: 'Living / Dining' }],
-  walls: [],
+  walls: [{ kind: 'exterior', rect: [0, 0, 8.5, 0.23] }],
   doors: [],
   windows: [],
   checks: [{ id: 'reachable', passed: true }, { id: 'daylight', passed: false }],
@@ -186,6 +186,13 @@ describe('accounts and saved plans', () => {
     const listed = await call('GET', '/api/plans', { token });
     assert.equal(listed.data.plans.length, 1);
     assert.equal(listed.data.plans[0].plan, undefined, 'the list leaves out the full plan');
+    assert.deepEqual(
+      listed.data.plans[0].preview,
+      { building: SAMPLE_PLAN.building, walls: SAMPLE_PLAN.walls, doors: [], windows: [] },
+      'but keeps enough to draw a thumbnail',
+    );
+    assert.equal(listed.data.plans[0].id, planId);
+    assert.equal(listed.data.plans[0].name, 'Our first home');
 
     const shown = await call('GET', `/api/plans/${planId}`, { token });
     assert.deepEqual(shown.data.plan.plan, SAMPLE_PLAN);

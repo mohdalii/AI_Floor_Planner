@@ -25,6 +25,15 @@ def test_plans_pass_every_check(requirements):
     assert not failed
 
 
+def test_checks_name_the_rooms_they_fail_on(plan_3bhk):
+    ids = {r["id"] for r in plan_3bhk["rooms"]}
+    for check in plan_3bhk["checks"]:
+        assert isinstance(check["rooms"], list)
+        assert set(check["rooms"]) <= ids
+        if check["passed"]:
+            assert check["rooms"] == []
+
+
 def test_rooms_match_the_request(plan_3bhk):
     counts = Counter(r["type"] for r in plan_3bhk["rooms"])
     assert counts["bedroom"] == 3

@@ -332,22 +332,27 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
     room_by_id = {r["id"]: r for r in rooms}
     checks = []
 
-    def check(key, label, failures, ok_detail):
+    # `rooms` lists the ids of the rooms a failed check is about, so a
+    # drawing can mark them
+    def check(key, label, failures, ok_detail, ids=()):
         checks.append({"id": key, "label": label, "passed": not failures,
-                       "detail": "; ".join(failures) if failures else ok_detail})
+                       "detail": "; ".join(failures) if failures else ok_detail,
+                       "rooms": list(dict.fromkeys(ids)) if failures else []})
 
-    small = []
+    small, small_ids = [], []
     for s in spaces:
         r = room_by_id[s.name]
         short = min(r["clear_width"], r["clear_depth"])
         if r["carpet_area"] < s.spec.min_area - 1e-6 or short < s.spec.min_width - 1e-6:
             small.append(f"{s.label} is {r['clear_width']:.2f} x {r['clear_depth']:.2f} m "
                          f"(min {s.spec.min_area:g} m2, {s.spec.min_width:g} m wide)")
+            small_ids.append(s.name)
     for r in rooms:
         if r["type"] == "passage" and min(r["clear_width"], r["clear_depth"]) < 1.0 - 1e-6:
             small.append(f"{r['label']} is {min(r['clear_width'], r['clear_depth']):.2f} m wide (min 1.0 m)")
+            small_ids.append(r["id"])
     check("minimum_sizes", "Rooms meet minimum sizes (NBC 2016)", small,
-          "All rooms meet the minimum area and width.")
+          "All rooms meet the minimum area and width.", small_ids)
 
     # reachability through doors and openings, starting from outside
     links = {}
@@ -362,22 +367,24 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
             if nxt not in seen:
                 seen.add(nxt)
                 stack.append(nxt)
-    unreachable = [r["label"] for r in rooms if r["id"] not in seen]
+    unreachable = [r for r in rooms if r["id"] not in seen]
     check("reachable", "Every room can be reached from the entrance",
-          [f"{', '.join(unreachable)} cannot be reached"] if unreachable else [],
-          "Every room has a door on a route from the main entrance.")
+          [f"{', '.join(r['label'] for r in unreachable)} cannot be reached"] if unreachable else [],
+          "Every room has a door on a route from the main entrance.",
+          [r["id"] for r in unreachable])
 
     entered = {d["room"]: d["from"] for d in doors if d["type"] != "opening"}
-    private = [room_by_id[s.name]["label"] for s in spaces if s.kind == "bedroom"
+    private = [s for s in spaces if s.kind == "bedroom"
                and room_by_id.get(entered.get(s.name, ""), {}).get("type") not in ("living", "passage")]
-    check("bedroom_privacy", "Bedrooms open off the hall or a passage", private,
-          "No bedroom is entered through another room.")
+    check("bedroom_privacy", "Bedrooms open off the hall or a passage",
+          [room_by_id[s.name]["label"] for s in private],
+          "No bedroom is entered through another room.", [s.name for s in private])
 
-    kitchen = [room_by_id[s.name]["label"] for s in spaces if s.kind == "kitchen"
+    kitchen = [s for s in spaces if s.kind == "kitchen"
                and room_by_id.get(entered.get(s.name, ""), {}).get("type") != "living"]
     check("kitchen_living", "Kitchen opens onto the living / dining area",
-          [f"{k} is not entered from the living area" for k in kitchen],
-          "The kitchen is next to and opens onto the dining area.")
+          [f"{room_by_id[s.name]['label']} is not entered from the living area" for s in kitchen],
+          "The kitchen is next to and opens onto the dining area.", [s.name for s in kitchen])
 
     baths = [s for s in spaces if s.kind == "bathroom"]
     hub_baths = [s for s in baths
@@ -385,25 +392,28 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
     attached = len(baths) - len(hub_baths)
     check("bathrooms", "A common bathroom opens off the hall or a passage",
           [] if hub_baths or not baths else ["Every bathroom is inside a bedroom"],
-          f"{len(hub_baths)} common and {attached} attached bathroom{'s' if attached != 1 else ''}.")
+          f"{len(hub_baths)} common and {attached} attached bathroom{'s' if attached != 1 else ''}.",
+          [s.name for s in baths])
 
     lit = {w["room"] for w in windows}
     lit |= {d["from"] for d in doors if room_by_id.get(d["room"], {}).get("type") == "balcony"}
-    dark = [room_by_id[s.name]["label"] for s in spaces
-            if s.kind in ("living", "bedroom", "kitchen") and s.name not in lit]
+    dark = [s for s in spaces if s.kind in ("living", "bedroom", "kitchen") and s.name not in lit]
     check("daylight", "Living room, bedrooms and kitchen get daylight",
-          [f"{', '.join(dark)} without a window or balcony door"] if dark else [],
-          "Every habitable room has a window on an outside wall or a balcony door.")
+          [f"{', '.join(room_by_id[s.name]['label'] for s in dark)} without a window or balcony door"]
+          if dark else [],
+          "Every habitable room has a window on an outside wall or a balcony door.",
+          [s.name for s in dark])
 
-    inner = [f"{s.label} is not on an outside wall" for s in spaces
-             if s.kind == "balcony" and not geometry.exterior_sides(s.idx)]
-    check("balconies", "Balconies are on the outside of the building", inner,
-          "Every balcony is on an outside wall.")
+    inner = [s for s in spaces if s.kind == "balcony" and not geometry.exterior_sides(s.idx)]
+    check("balconies", "Balconies are on the outside of the building",
+          [f"{s.label} is not on an outside wall" for s in inner],
+          "Every balcony is on an outside wall.", [s.name for s in inner])
 
     front = any(d["type"] == "entrance" for d in doors)
     check("entrance", "Main entrance on the front of the house",
           [] if front else ["No room behind the front wall can take the main door"],
-          "The main door opens from the front into the living area.")
+          "The main door opens from the front into the living area.",
+          [s.name for s in spaces if s.kind == "living"])
 
     total = sum(r["area"] for r in rooms)
     building = geometry.width * geometry.depth

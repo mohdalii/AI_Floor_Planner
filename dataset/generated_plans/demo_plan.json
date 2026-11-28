@@ -933,55 +933,64 @@
    "id": "minimum_sizes",
    "label": "Rooms meet minimum sizes (NBC 2016)",
    "passed": true,
-   "detail": "All rooms meet the minimum area and width."
+   "detail": "All rooms meet the minimum area and width.",
+   "rooms": []
   },
   {
    "id": "reachable",
    "label": "Every room can be reached from the entrance",
    "passed": true,
-   "detail": "Every room has a door on a route from the main entrance."
+   "detail": "Every room has a door on a route from the main entrance.",
+   "rooms": []
   },
   {
    "id": "bedroom_privacy",
    "label": "Bedrooms open off the hall or a passage",
    "passed": true,
-   "detail": "No bedroom is entered through another room."
+   "detail": "No bedroom is entered through another room.",
+   "rooms": []
   },
   {
    "id": "kitchen_living",
    "label": "Kitchen opens onto the living / dining area",
    "passed": true,
-   "detail": "The kitchen is next to and opens onto the dining area."
+   "detail": "The kitchen is next to and opens onto the dining area.",
+   "rooms": []
   },
   {
    "id": "bathrooms",
    "label": "A common bathroom opens off the hall or a passage",
    "passed": true,
-   "detail": "1 common and 1 attached bathroom."
+   "detail": "1 common and 1 attached bathroom.",
+   "rooms": []
   },
   {
    "id": "daylight",
    "label": "Living room, bedrooms and kitchen get daylight",
    "passed": true,
-   "detail": "Every habitable room has a window on an outside wall or a balcony door."
+   "detail": "Every habitable room has a window on an outside wall or a balcony door.",
+   "rooms": []
   },
   {
    "id": "balconies",
    "label": "Balconies are on the outside of the building",
    "passed": true,
-   "detail": "Every balcony is on an outside wall."
+   "detail": "Every balcony is on an outside wall.",
+   "rooms": []
   },
   {
    "id": "entrance",
    "label": "Main entrance on the front of the house",
    "passed": true,
-   "detail": "The main door opens from the front into the living area."
+   "detail": "The main door opens from the front into the living area.",
+   "rooms": []
   },
   {
    "id": "no_overlaps",
    "label": "Rooms fill the building without overlaps or gaps",
    "passed": true,
-   "detail": "Rooms tile the floor exactly - no overlaps, no wasted space."
+   "detail": "Rooms tile the floor exactly - no overlaps, no wasted space.",
+   "rooms": []
   }
  ],
  "metrics": {

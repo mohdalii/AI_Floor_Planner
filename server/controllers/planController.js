@@ -51,9 +51,22 @@ async function estimate(req, res) {
   res.json(await ml.estimateCost(plan, quality || 'standard'));
 }
 
+// The list leaves out the full plan but keeps the outline, walls, doors and
+// windows - enough for the client to draw a thumbnail.
+const LIST_FIELDS = 'name requirements summary createdAt updatedAt plan.building plan.walls plan.doors plan.windows';
+
 async function list(req, res) {
-  const plans = await Plan.find({ user: req.user.id }).select('-plan').sort({ updatedAt: -1 });
-  res.json({ plans: plans.map((plan) => plan.toJSON()) });
+  const plans = await Plan.find({ user: req.user.id }).select(LIST_FIELDS).sort({ updatedAt: -1 }).lean();
+  res.json({
+    plans: plans.map(({ _id, plan, ...rest }) => ({
+      id: _id.toString(),
+      ...rest,
+      preview:
+        plan && plan.building
+          ? { building: plan.building, walls: plan.walls || [], doors: plan.doors || [], windows: plan.windows || [] }
+          : null,
+    })),
+  });
 }
 
 async function create(req, res) {
