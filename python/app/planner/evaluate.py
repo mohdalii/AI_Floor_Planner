@@ -15,7 +15,9 @@ them always beats one that doesn't:
     of it) has frontage on the road side and every passage connects to
     a hall
   - on a plot with room to spare, the parts left open reach the plot's
-    edge, and the car parking is on the road, deep enough for a car
+    edge, the entrance opens onto a front yard - open ground between it
+    and the road - and the car parking is on the road, deep enough for a
+    car
 
 "Outside" is the plot boundary or an open part of the plot: a room
 beside the front yard can have its entrance and windows there.
@@ -42,6 +44,7 @@ WINDOW_WALL = 1.4            # m of outside wall a habitable room needs for a wi
 FIDELITY_WEIGHT = 30.0
 CAR_BAY = (2.75, 5.0)        # m, one car (NBC equivalent car space): frontage x depth
 OPEN_MIN_WIDTH = 1.0         # m, narrower open strips are of little use
+YARD_PULL = 4.0              # per m2 of open ground that is not at the front
 
 
 def door_need(kind):
@@ -279,6 +282,12 @@ class Evaluator:
             short = min(x1 - x0, y1 - y0)
             if short < OPEN_MIN_WIDTH:
                 add(400 + 800 * (OPEN_MIN_WIDTH - short), "open space")
+            if y0 > EPS:
+                # the plot's spare ground belongs at the front, as the front yard
+                add(YARD_PULL * (x1 - x0) * (y1 - y0), "open space")
+        # with part of the plot open, the way in is across a front yard:
+        # open ground in front of the entrance that reaches the road
+        yard = [rects[o] for o in opens if rects[o][1] < EPS]
         if self.parking is not None:
             x0, y0, x1, y1 = rects[self.parking]
             need = CAR_BAY[0] * self.cars
@@ -375,28 +384,45 @@ class Evaluator:
                 add(150 * max(kinds.count("bathroom") - 1, 0), "access")
             add(40 * max(kinds.count("balcony") - 1, 0), "access")
 
-        # entrance on the front edge: through the sit-out into the hall, or
+        def way_in(r):
+            """Front wall the entrance can have its door in: onto the front
+            yard when part of the plot is open, else on the road side."""
+            if opens:
+                return sum(below_shared(r, o) for o in yard)
+            return self.frontage(r, front_outdoor)
+
+        def miss(r):
+            """How far a room is from a way in - guides the search."""
+            if not opens:
+                return 10 * r[1]
+            if not yard:
+                return 10 * min(rects[o][1] for o in opens) + 10 * r[1]
+            short = ENTRANCE_FRONTAGE - min(way_in(r), ENTRANCE_FRONTAGE)
+            return 50 * short + 10 * min(gap(r, o) for o in yard)
+
+        # entrance on the front: through the sit-out into the hall, or
         # straight into the hall (or a passage)
         entrance = None
         if self.sitout is not None:
             sitout, living = rects[self.sitout], rects[self.living]
             entrance = self.sitout
-            if self.frontage(sitout, front_outdoor) < ENTRANCE_FRONTAGE:
-                flag(HARD + 10 * sitout[1], "sit-out not on the front")
+            if way_in(sitout) < ENTRANCE_FRONTAGE:
+                flag(HARD + miss(sitout), "no front yard before the sit-out" if opens else "sit-out not on the front")
             if shared_length(sitout, living) >= door_need("living"):
                 parents[self.living] = self.sitout
             else:
                 flag(HARD + 30 * gap(sitout, living), "sit-out does not open into the hall")
-        elif self.frontage(rects[self.living], front_outdoor) >= ENTRANCE_FRONTAGE:
+        elif way_in(rects[self.living]) >= ENTRANCE_FRONTAGE:
             entrance = self.living
         else:
             for c in connected:
-                if self.frontage(rects[c], front_outdoor) >= ENTRANCE_FRONTAGE:
+                if way_in(rects[c]) >= ENTRANCE_FRONTAGE:
                     entrance = c
                     add(20, "access")
                     break
         if entrance is None:
-            flag(HARD + 10 * rects[self.living][1], "no entrance frontage")
+            flag(HARD + miss(rects[self.living]), "no front yard before the entrance" if opens
+                 else "no entrance frontage")
         else:
             used.add(entrance)
 

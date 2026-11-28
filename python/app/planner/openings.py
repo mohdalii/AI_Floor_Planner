@@ -196,18 +196,45 @@ class Geometry:
         self.doors.append(door)
         return door
 
+    def _yard_spans(self, part):
+        """Where a front wall looks onto the front yard: open ground right in
+        front of it that reaches the road."""
+        orientation, coord, s, e, inward, _ = part
+        if orientation != "h" or inward < 0:
+            return []
+        spans = []
+        for leaf, (x0, y0, x1, y1) in self.rects.items():
+            if self.kinds.get(leaf) == "open" and y0 < EPS and abs(y1 - coord) < EPS:
+                a, b = max(s, x0), min(e, x1)
+                if b - a > EPS:
+                    spans.append((a, b))
+        return spans
+
     def _road_parts(self, leaf):
-        """Outside stretches of a room, those facing the road first: the
-        plot's front edge, then stretches with open ground in front."""
+        """Outside stretches of a room, those facing the road first: onto the
+        front yard, then on the plot's front edge, then other stretches
+        with open ground in front."""
         def rank(part):
             orientation, coord, s, e, inward, _ = part
-            return (orientation == "h" and coord < EPS, orientation == "h" and inward > 0, e - s)
+            yard = sum(b - a for a, b in self._yard_spans(part))
+            return (yard, orientation == "h" and coord < EPS, orientation == "h" and inward > 0, e - s)
         return sorted(self.outside_parts(leaf), key=rank, reverse=True)
 
+    def _way_out(self, part, u0, u1):
+        """The part of [u0, u1] a way in from the road should use: the
+        longest stretch facing the front yard, if the wall has one."""
+        spans = self._yard_spans(part)
+        if not spans:
+            return u0, u1
+        a, b = max(spans, key=lambda span: span[1] - span[0])
+        return max(u0, a), min(u1, b)
+
     def add_entrance(self, leaf):
-        """Main door into `leaf` from outside, on the side facing the road."""
-        for orientation, coord, s, e, _, _ in self._road_parts(leaf):
-            u0, u1 = self.usable(orientation, coord, s, e)
+        """Main door into `leaf` from outside, on the side facing the road
+        (onto the front yard when there is one)."""
+        for part in self._road_parts(leaf):
+            orientation, coord, s, e, _, _ = part
+            u0, u1 = self._way_out(part, *self.usable(orientation, coord, s, e))
             width = min(DOOR_WIDTH["entrance"], u1 - u0)
             if width < 0.8:
                 continue
@@ -228,8 +255,9 @@ class Geometry:
         sit-out's railing for the steps - facing the road, and in line with
         the door where it can be."""
         door = self.add_door(living, sitout, "living", centred=True, door_type="entrance")
-        for orientation, coord, s, e, _, _ in self._road_parts(sitout):
-            u0, u1 = s + RAILING, e - RAILING
+        for part in self._road_parts(sitout):
+            orientation, coord, s, e, _, _ = part
+            u0, u1 = self._way_out(part, s + RAILING, e - RAILING)
             width = min(STEPS_WIDTH, u1 - u0)
             if width < 0.6:
                 continue

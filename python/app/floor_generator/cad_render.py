@@ -22,6 +22,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Arc, Circle, Ellipse, FancyBboxPatch, Rectangle  # noqa: E402
 
+from app.planner.builder import way_in  # noqa: E402
+
 M_TO_FT = 3.2808399
 SQFT = 10.7639
 INK = "black"
@@ -55,7 +57,7 @@ def draw_open_spaces(ax, plan, pts_per_m):
             cars = max(o.get("cars") or 1, 1)
             for k in range(cars):
                 draw_car(ax, x + w * (k + 0.5) / cars, y + min(h, 5.5) / 2 + 0.05, along_y=True)
-        label = "CAR PARKING" if parking else "OPEN"
+        label = "CAR PARKING" if parking else "FRONT YARD" if o.get("front") else "OPEN"
         fs = _fit_fontsize(label, w, h, pts_per_m, 8, 4.0, height_frac=0.3, char_w=0.7)
         if min(w, h) > 0.8:
             ty = y + 0.3 if parking else y + h / 2   # the parking's name by the road, clear of the car
@@ -64,23 +66,9 @@ def draw_open_spaces(ax, plan, pts_per_m):
 
 
 def entry_door(plan):
-    """Where you walk in from the road: the steps through the sit-out's
-    railing, or the main door when there is no sit-out - not a side door
-    added in the plan editor, even one in the front wall."""
-    doors = plan["doors"]
-    types = {r["id"]: r["type"] for r in plan.get("rooms", [])}
-    outside = [d for d in doors if d.get("from") == "outside"]
-    tests = (
-        lambda d: d in outside and types.get(d["room"]) == "sitout",
-        lambda d: d in outside and d["type"] == "entrance",
-        lambda d: d["type"] == "entrance",
-        lambda d: d in outside and d["orientation"] == "h" and abs(d["position"]) < 1e-6,
-    )
-    for test in tests:
-        door = next((d for d in doors if test(d)), None)
-        if door is not None:
-            return door
-    return None
+    """Where you walk in from the road: the steps into the sit-out, or the
+    main door - not a side door added in the plan editor."""
+    return way_in(plan["doors"], plan.get("rooms", []))
 
 
 def feet_inches(m):

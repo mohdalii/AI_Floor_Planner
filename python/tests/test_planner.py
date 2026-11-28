@@ -237,3 +237,34 @@ def test_optional_rooms_are_off_by_default(plan_3bhk):
     assert not {"dining", "family", "sitout"} & {r["type"] for r in plan_3bhk["rooms"]}
     assert plan_3bhk["requirements"]["halls"] == 1
     assert {c["id"] for c in plan_3bhk["checks"]}.isdisjoint({"sitout", "dining"})
+
+
+def test_front_yard_before_the_main_door(plan_on_plot):
+    """With part of the plot left open, the way in from the road crosses a
+    front yard: open ground that reaches the road, right in front of the door."""
+    from app.planner.builder import way_in
+
+    check = next(c for c in plan_on_plot["checks"] if c["id"] == "front_yard")
+    assert check["passed"], check["detail"]
+    yard = next(o for o in plan_on_plot["open_spaces"] if o.get("front"))
+    assert yard["type"] == "open" and yard["label"] == "Front yard"
+    assert yard["y"] == pytest.approx(0.0)
+    door = way_in(plan_on_plot["doors"], plan_on_plot["rooms"])
+    assert door["from"] == "outside" and door["orientation"] == "h"
+    assert door["position"] == pytest.approx(yard["depth"])
+    assert yard["x"] - 1e-6 <= door["start"] and door["end"] <= yard["x"] + yard["width"] + 1e-6
+
+
+def test_sit_out_steps_open_onto_the_front_yard():
+    plan = generate_plan({"bedrooms": 2, "bathrooms": 2, "balconies": 1, "sitout": True, "parking": 1,
+                          "plinth_area_m2": 75}, plot=(30 * FT, 50 * FT))
+    failed = [f"{c['label']}: {c['detail']}" for c in plan["checks"] if not c["passed"]]
+    assert not failed
+    sitout = next(r for r in plan["rooms"] if r["type"] == "sitout")
+    steps = next(d for d in plan["doors"] if d["room"] == sitout["id"] and d["from"] == "outside")
+    yard = next(o for o in plan["open_spaces"] if o.get("front"))
+    assert steps["position"] == pytest.approx(yard["depth"]) == pytest.approx(sitout["y"])
+
+
+def test_no_front_yard_check_without_open_ground(plan_3bhk):
+    assert not any(c["id"] == "front_yard" for c in plan_3bhk["checks"])

@@ -4,7 +4,8 @@ Simulated annealing over slicing trees.
 Starts from the tree extracted from the model's arrangement and keeps
 mutating it - swapping two rooms, flipping or mirroring a cut, moving a
 room elsewhere in the tree, adding or removing a passage or a piece of
-open ground, bringing the hall or the car parking to the road - accepting
+open ground, bringing the hall or the car parking to the road, laying a
+front yard before the entrance - accepting
 worse plans with a probability that shrinks as the temperature drops.
 A final greedy pass makes sure the result is a local optimum; if hard
 rules are still broken it widens to every possible relocation of every
@@ -47,6 +48,13 @@ def mutate(tree, rng, max_corridors, anchor=None, max_open=0, parking=None):
         return _to_front(tree, rng, *front_unit(tree, anchor))
     if parking is not None and rng.random() < 0.04:
         return _to_front(tree, rng, parking, remove(tree, parking))
+    if anchor is not None and max_open and rng.random() < 0.04:
+        # a piece of open ground right in front of the entrance: a front yard
+        opens = [leaf for leaf in leaves(tree) if is_open(leaf)]
+        if opens:
+            yard = rng.choice(opens)
+            unit, rest = front_unit(remove(tree, yard), anchor)
+            return _to_front(tree, rng, ("H", yard, unit), rest)
 
     all_leaves = leaves(tree)
     rooms = [leaf for leaf in all_leaves if not is_corridor(leaf)]

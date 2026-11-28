@@ -17,7 +17,7 @@ longer fit anywhere are left out, with a note saying so.
 
 import math
 
-from .builder import PlanError, _merge_open, run_checks
+from .builder import PlanError, _merge_open, label_front_yard, run_checks
 from .openings import EPS, RAILED, Geometry, shared_segment
 from .program import Space
 from .standards import SPECS, feet_inches
@@ -371,6 +371,7 @@ def rebuild_plan(plan):
                                 "x": x0, "y": y0, "width": x1 - x0, "depth": y1 - y0,
                                 "area": (x1 - x0) * (y1 - y0), "cars": 0})
 
+    label_front_yard(open_spaces, door_records, rooms)
     reached = _reached_from(door_records)
     joined = {}
     for d in door_records:

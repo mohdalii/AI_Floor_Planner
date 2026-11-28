@@ -19,7 +19,7 @@ from .evaluate import CAR_BAY
 from .openings import EPS, OUTDOOR, Geometry, shared_segment
 from .program import build_program, oriented_boxes
 from .search import front_unit, optimise
-from .slicing import CORRIDOR, OPEN, find, from_boxes, get, is_corridor, is_open, replace
+from .slicing import CORRIDOR, OPEN, find, from_boxes, get, is_corridor, is_open, remove, replace
 from .standards import DOOR_WIDTH, feet_inches, snap
 
 PASSAGE_ALLOWANCE = 1.06   # extra area reserved for a passage (2+ bedrooms)
@@ -222,10 +222,19 @@ def plan_layout(rooms, boxes, attach_map, plot=None, seed=0, iterations=None, op
     starts = [start, ("H", unit, rest), zoned_start(spaces)]
     max_open = 0
     if open_area > 0:
-        # the plot left open in three places to start from: a front yard,
-        # a strip down one side, and the front corner beyond the hall
+        # the plot's spare ground starts out as a front yard across the
+        # road side, with the car parking beside it
         max_open = 3
-        starts = [("H", OPEN, starts[0]), ("V", starts[1], OPEN), _open_corner(starts[2])]
+        parking = next((s for s in spaces if s.kind == "parking"), None)
+        left = parking is not None and parking.model_center[0] < 0.5
+        if parking is None:
+            starts = [("H", OPEN, tree) for tree in starts]
+        else:
+            # a front band of yard and parking side by side - or, when there
+            # is too little open ground to make that band deep enough for a
+            # car, the hall with its own yard in front and the parking beside
+            starts = [_behind_yard(starts[0], parking, left), _yard_before_hall(rest, unit, parking, not left),
+                      _behind_yard(starts[2], parking, False)]
     if iterations is None:
         iterations = 2000 + 250 * max(len(spaces) - 8, 0) + 400 * max_open
 
@@ -235,10 +244,21 @@ def plan_layout(rooms, boxes, attach_map, plot=None, seed=0, iterations=None, op
     return spaces, evaluator, tree, analysis, plinth, START_NAMES[start_index]
 
 
-def _open_corner(tree):
-    """The zoned start with the open ground at the end of its front band."""
-    kind, front, back = tree
-    return (kind, ("V", front, OPEN), back)
+def _behind_yard(tree, parking, parking_left):
+    """The plan set back behind a front yard, with the car parking on the
+    road beside the yard."""
+    rest = remove(tree, parking.idx)
+    band = ("V", parking.idx, OPEN) if parking_left else ("V", OPEN, parking.idx)
+    return ("H", band, rest)
+
+
+def _yard_before_hall(rest, unit, parking, parking_left):
+    """The hall (and its sit-out) at the front with a yard of its own before
+    it, the car parking beside them on the road, the rest of the plan
+    behind."""
+    column = ("H", OPEN, unit)
+    band = ("V", parking.idx, column) if parking_left else ("V", column, parking.idx)
+    return ("H", band, remove(rest, parking.idx))
 
 
 def build_plan(rooms, boxes, attach_map, plot=None, seed=0, iterations=None, options=None):
@@ -295,6 +315,44 @@ def _merge_open(rects):
             if merged:
                 break
     return items
+
+
+def way_in(doors, rooms):
+    """The way into the house from the road: the steps into the sit-out,
+    else the main door from outside, else another door from outside."""
+    types = {r["id"]: r["type"] for r in rooms}
+    outside = [d for d in doors if d["from"] == "outside"]
+    for found in (
+        next((d for d in outside if types.get(d["room"]) == "sitout"), None),
+        next((d for d in outside if d["type"] == "entrance"), None),
+        next((d for d in doors if d["type"] == "entrance"), None),
+        next((d for d in outside if d["orientation"] == "h" and abs(d["position"]) < EPS), None),
+        outside[0] if outside else None,
+    ):
+        if found is not None:
+            return found
+    return None
+
+
+def front_yard(open_spaces, door):
+    """The open ground the way in opens onto, if it reaches the road."""
+    if door is None or door["from"] != "outside" or door["orientation"] != "h":
+        return None
+    for o in open_spaces:
+        if (o["type"] == "open" and o["y"] < EPS and abs(o["y"] + o["depth"] - door["position"]) < 1e-4
+                and min(o["x"] + o["width"], door["end"]) - max(o["x"], door["start"]) > EPS):
+            return o
+    return None
+
+
+def label_front_yard(open_spaces, doors, rooms):
+    """Name the open ground in front of the main door the front yard."""
+    for o in open_spaces:
+        o["front"] = False
+    yard = front_yard(open_spaces, way_in(doors, rooms))
+    if yard is not None:
+        yard["front"] = True
+        yard["label"] = "Front yard"
 
 
 def assemble(spaces, evaluator, analysis, plot=None, plinth_asked=None):
@@ -404,6 +462,7 @@ def assemble(spaces, evaluator, analysis, plot=None, plinth_asked=None):
 
     doors = [door_record(d) for d in geometry.doors]
     windows = [dict(w, room=names[w["room"]]) for w in geometry.windows]
+    label_front_yard(open_spaces, doors, rooms)
 
     # the plinth: everything built - rooms, passages, balconies, sit-out
     built_up = sum(r["area"] for r in rooms)
@@ -549,6 +608,16 @@ def run_checks(spaces, rooms, doors, windows, geometry, open_spaces=(), built_up
           "The main door opens from the sit-out into the living room." if sitout is not None
           else "The main door opens from the front into the living area.",
           [s.name for s in spaces if s.kind in ("living", "sitout")])
+
+    # with part of the plot left open, it lies in front of the way in
+    if any(o["type"] == "open" for o in open_spaces):
+        door = way_in(doors, rooms)
+        yard = front_yard(open_spaces, door)
+        check("front_yard", "Open space in front of the main door",
+              [] if yard else ["The way in from the road does not open onto open ground at the front"],
+              f"A {yard['depth']:.1f} m ({feet_inches(yard['depth'])}) deep front yard between the road "
+              "and the main door." if yard else "",
+              [door["room"]] if door else [s.name for s in spaces if s.kind in ("living", "sitout")])
 
     # checks for the optional rooms, only when the plan has them
     if sitout is not None:

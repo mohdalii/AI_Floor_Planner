@@ -22,7 +22,7 @@ function OpenGround({ space, uid, Y }) {
   const { x, y, width: w, depth: h } = space
   const parking = space.type === 'parking'
   const cars = Math.max(space.cars || 1, 1)
-  const label = parking ? 'CAR PARKING' : 'OPEN'
+  const label = parking ? 'CAR PARKING' : space.front ? 'FRONT YARD' : 'OPEN'
   const size = Math.max(0.12, Math.min(0.24, (w * 0.8) / label.length / 0.66, h * 0.3))
   return (
     <g className={`ground ground--${space.type}`}>
