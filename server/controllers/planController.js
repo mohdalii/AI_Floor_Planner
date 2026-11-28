@@ -1,0 +1,100 @@
+const Plan = require('../models/Plan');
+const ml = require('../services/mlService');
+const HttpError = require('../utils/httpError');
+
+const REQUIREMENT_FIELDS = ['bedrooms', 'bathrooms', 'balconies', 'storages', 'variant'];
+
+// Requirements from the web form -> request for the Python service.
+function toGeneratorRequest(body = {}) {
+  const request = {};
+  for (const field of REQUIREMENT_FIELDS) {
+    if (body[field] !== undefined && body[field] !== '') {
+      request[field] = Number(body[field]);
+    }
+  }
+  if (body.plotWidth && body.plotDepth) {
+    request.plot_width_m = Number(body.plotWidth);
+    request.plot_depth_m = Number(body.plotDepth);
+  }
+  if (body.quality) {
+    request.quality = body.quality;
+  }
+  return request;
+}
+
+async function generate(req, res) {
+  const plan = await ml.generatePlan(toGeneratorRequest(req.body));
+  res.json(plan);
+}
+
+async function exportPlan(req, res) {
+  const { format } = req.params;
+  if (!['png', 'dxf'].includes(format)) {
+    throw new HttpError(400, 'Export format must be png or dxf.');
+  }
+  const { plan, title } = req.body || {};
+  if (!plan) {
+    throw new HttpError(400, 'Send the plan to export.');
+  }
+  const { data, contentType } = await ml.renderPlan(plan, format, title);
+  const filename = `${(title || plan.title || 'floor-plan').replace(/[^\w.-]+/g, '-')}.${format}`;
+  res.set('Content-Type', contentType || 'application/octet-stream');
+  res.set('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(data);
+}
+
+async function estimate(req, res) {
+  const { plan, quality } = req.body || {};
+  if (!plan) {
+    throw new HttpError(400, 'Send the plan to estimate.');
+  }
+  res.json(await ml.estimateCost(plan, quality || 'standard'));
+}
+
+async function list(req, res) {
+  const plans = await Plan.find({ user: req.user.id }).select('-plan').sort({ updatedAt: -1 });
+  res.json({ plans: plans.map((plan) => plan.toJSON()) });
+}
+
+async function create(req, res) {
+  const { name, requirements, plan } = req.body || {};
+  if (!plan || !Array.isArray(plan.rooms)) {
+    throw new HttpError(400, 'Send the generated plan to save.');
+  }
+  const saved = await Plan.create({
+    user: req.user.id,
+    name,
+    requirements,
+    plan,
+    summary: Plan.summarise(plan),
+  });
+  res.status(201).json({ plan: saved.toJSON() });
+}
+
+async function findOwned(req) {
+  const plan = await Plan.findOne({ _id: req.params.id, user: req.user.id });
+  if (!plan) {
+    throw new HttpError(404, 'Plan not found.');
+  }
+  return plan;
+}
+
+async function show(req, res) {
+  const plan = await findOwned(req);
+  res.json({ plan: plan.toJSON() });
+}
+
+async function rename(req, res) {
+  const plan = await findOwned(req);
+  plan.name = (req.body || {}).name;
+  await plan.save();
+  res.json({ plan: { id: plan.id, name: plan.name, updatedAt: plan.updatedAt } });
+}
+
+async function remove(req, res) {
+  const plan = await findOwned(req);
+  await plan.deleteOne();
+  res.status(204).end();
+}
+
+module.exports = { generate, exportPlan, estimate, list, create, show, rename, remove, toGeneratorRequest };
