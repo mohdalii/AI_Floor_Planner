@@ -1,34 +1,43 @@
-export function Spinner({ className = 'h-5 w-5' }) {
+import { Check, RevTriangle } from './icons'
+
+export function Loader({ label = 'Loading' }) {
   return (
-    <svg className={`animate-spin text-teal-700 ${className}`} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-20" />
-      <path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+    <span className="loader" role="status">
+      <svg viewBox="0 0 40 14" width="40" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+        <path pathLength="1" d="M1 12 L8 3 L15 11 L22 3 L29 11 L36 3 L39 7" />
+      </svg>
+      {label}
+    </span>
   )
 }
 
-export function PageSpinner({ label = 'Loading…' }) {
+export function PageLoader({ label = 'Loading' }) {
   return (
-    <div className="flex items-center justify-center gap-3 py-24 text-sm text-stone-500">
-      <Spinner />
-      {label}
+    <div className="page-loader">
+      <Loader label={label} />
     </div>
   )
 }
 
-export function Alert({ kind = 'error', children, onClose }) {
-  const styles = {
-    error: 'border-red-200 bg-red-50 text-red-800',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    info: 'border-sky-200 bg-sky-50 text-sky-800',
-  }
+const TITLES = { redline: 'Redline', ok: 'Noted', info: 'Note' }
+
+// An alert, written like a note on a drawing: errors are redlines.
+export function Note({ kind = 'redline', title, children, onClose }) {
   return (
-    <div role={kind === 'error' ? 'alert' : 'status'} className={`flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${styles[kind]}`}>
-      <div>{children}</div>
-      {onClose && (
-        <button type="button" onClick={onClose} className="shrink-0 opacity-60 hover:opacity-100" aria-label="Dismiss">
-          ✕
+    <div className={`note note--${kind}`} role={kind === 'redline' ? 'alert' : 'status'}>
+      <span className="note__mark">
+        {kind === 'redline' ? <RevTriangle n="!" size={20} /> : kind === 'ok' ? <Check size={18} /> : <span className="mono">i</span>}
+      </span>
+      <div>
+        <span className="note__title">{title || TITLES[kind]}</span>
+        {children}
+      </div>
+      {onClose ? (
+        <button type="button" className="note__close" onClick={onClose} aria-label="Dismiss">
+          ×
         </button>
+      ) : (
+        <span />
       )}
     </div>
   )

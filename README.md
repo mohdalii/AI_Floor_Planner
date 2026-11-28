@@ -12,10 +12,27 @@ You choose how many bedrooms, bathrooms, balconies and store rooms you need (and
 - **Fits your plot** - give a plot size such as 30×40 ft (width = road side) and the house is planned to fill it; on a much larger plot the house is placed on it with open space around.
 - **Built to Indian standards** - room sizes checked against the NBC 2016 minimums using clear (wall-face to wall-face) dimensions, sizes shown in feet and inches, costs in rupees.
 - **House rules** - entrance on the road side into the living area, bedrooms off the hall or a passage, attached bathrooms plus a common bath, kitchen next to the dining area, daylight for every habitable room, balconies on the outside, no wasted space.
-- **Drawings** - interactive plan in the browser, CAD-style PNG with furniture, and a layered DXF that opens in AutoCAD.
+- **Drawings** - interactive plan in the browser, CAD-style PNG with furniture, a layered DXF that opens in AutoCAD, and an A4 print of the plan sheet.
 - **Cost estimate** - per-square-foot estimate for basic, standard and premium construction, split into materials and trades, with cement and steel quantities.
-- **Alternatives** - "Try another layout" asks the model for a different arrangement of the same rooms.
-- **Accounts** - save plans, rename them, come back to them later.
+- **Alternatives** - "Another layout" asks the model for a different arrangement of the same rooms, drawn as the next revision.
+- **Accounts** - save plans to a drawing register, rename them, reopen them in the planner later.
+
+## The web app
+
+The interface is laid out like a set of architectural drawings rather than a dashboard. The brief reads like a specification sheet, every plan sits on a drawing sheet with a title block, and failed checks are redlined on the drawing.
+
+![The planner: brief on the left, plan sheet with title block on the right](docs/screenshots/planner.png)
+
+- **Brief** - rooms are counted next to their plan symbols; the plot is drawn to scale as you type, with the road side marked; the specification sets the cost estimate. `Ctrl+Enter` draws the plan from anywhere on the page.
+- **Plan sheet** - the drawing is plotted in (construction lines first, then the walls), with hatched wet areas, chain dimensions in feet and inches, the road side and a scale bar. Pointing at a room, or at its row in the schedule, highlights it and shows its size and the room it opens from.
+- **Title block** - project, revision (each “Another layout” is the next revision: A, B, C …), sizes, built-up and carpet areas, the estimate and a stamp with the checks that passed, plus the downloads.
+- **Sheet index** - the room schedule, compliance (each failed check is numbered and clouded in red on the drawing), the estimate as an abstract of cost with cement and steel quantities, and the process, where you can watch the rooms move from the model's prediction through the solver to the final plan.
+- **Whiteprint or blueprint** - one switch re-inks every sheet; printing always gives a clean A4 landscape whiteprint of the plan sheet.
+- **Drawing register** - saved plans are listed as numbered sheets with thumbnails.
+
+| Landing page | Blueprint mode |
+| --- | --- |
+| ![Landing page with an annotated sample plan](docs/screenshots/home.png) | ![The planner in blueprint mode](docs/screenshots/blueprint.png) |
 
 ## How a plan is generated
 
@@ -65,7 +82,7 @@ The four failures are large programmes with many extra rooms, where the search c
 ## Architecture
 
 ```
-React client (Vite, Tailwind)  :5173
+React client (Vite, plain CSS) :5173
         |  /api
 Express API server             :5000   accounts (JWT), saved plans (MongoDB)
         |
@@ -136,7 +153,7 @@ Express server (`/api`, used by the web client):
 | POST | `/api/plans/estimate` | `{ plan, quality }` → cost estimate |
 | POST | `/api/auth/register`, `/api/auth/login` | → `{ token, user }` |
 | GET | `/api/auth/me` | current user (Bearer token) |
-| GET / POST | `/api/plans` | list / save plans (Bearer token) |
+| GET / POST | `/api/plans` | list (with a thumbnail preview) / save plans (Bearer token) |
 | GET / PATCH / DELETE | `/api/plans/:id` | open / rename / delete a saved plan |
 
 FastAPI generator (interactive docs at `http://localhost:8000/docs`): `POST /plans/generate`, `POST /plans/render.png`, `POST /plans/render.dxf`, `POST /cost/estimate`, `GET /cost/rates`, `GET /health`.
@@ -144,7 +161,7 @@ FastAPI generator (interactive docs at `http://localhost:8000/docs`): `POST /pla
 ## Tests
 
 ```bash
-cd python && venv/Scripts/python -m pytest      # 39 tests: solver, planner checks, plots, cost, exports, API
+cd python && venv/Scripts/python -m pytest      # 40 tests: solver, planner checks, plots, cost, exports, API
 cd server && npm test                           # 12 tests against an in-memory MongoDB
 cd client && npm run lint && npm run build
 ```
@@ -169,9 +186,12 @@ Scripts are run from anywhere, e.g. `python python/app/training/26_train_geometr
 ## Project structure
 
 ```
-client/                  React web app (Vite, Tailwind, React Router)
-  src/components/        plan viewer, requirements form, result tabs
-  src/pages/             home, planner, login / register, my plans, plan detail
+client/                  React web app (Vite, React Router, hand-written CSS)
+  src/components/brief/  the brief: room counters, plot drawing, specification
+  src/components/drawing/ plan drawing (SVG), stage diagrams, drawing geometry
+  src/components/sheet/  plan sheet, title block, schedule, compliance, estimate, process
+  src/components/shell/  header, footer, whiteprint / blueprint switch
+  src/pages/             home, planner, sign in / create account, register, saved plan, 404
 server/                  Express API server
   controllers/ models/ routes/ middleware/ services/
   scripts/local-db.js    local MongoDB for development

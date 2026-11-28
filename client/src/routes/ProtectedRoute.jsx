@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from 'react-router-dom'
-import { PageSpinner } from '../components/Feedback'
+import { PageLoader } from '../components/Feedback'
 import useAuth from '../hooks/useAuth'
 
 export default function ProtectedRoute({ children }) {
@@ -7,7 +7,7 @@ export default function ProtectedRoute({ children }) {
   const location = useLocation()
 
   if (!ready) {
-    return <PageSpinner />
+    return <PageLoader />
   }
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />

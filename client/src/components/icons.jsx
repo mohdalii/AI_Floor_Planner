@@ -1,0 +1,154 @@
+// Small line drawings in the style of plan symbols (furniture seen from above).
+
+const glyphs = {
+  bedroom: (
+    <>
+      <rect x="4" y="3" width="16" height="18" />
+      <rect x="6" y="5" width="5" height="3.2" />
+      <rect x="13" y="5" width="5" height="3.2" />
+      <path d="M4 11h16M14 21l6-6" />
+    </>
+  ),
+  bathroom: (
+    <>
+      <rect x="7" y="3" width="10" height="4" />
+      <ellipse cx="12" cy="14" rx="4.6" ry="6.2" />
+      <ellipse cx="12" cy="14.6" rx="2.6" ry="3.8" />
+    </>
+  ),
+  balcony: (
+    <>
+      <path d="M3 6h18" strokeWidth="2.4" />
+      <rect x="3" y="6" width="18" height="13" />
+      <path d="M3 16.5h18M6 16.5v2.5M10 16.5v2.5M14 16.5v2.5M18 16.5v2.5" />
+    </>
+  ),
+  storage: (
+    <>
+      <rect x="4" y="3" width="16" height="18" />
+      <path d="M4 8h16M4 13h16M4 18h16" />
+    </>
+  ),
+  living: (
+    <>
+      <path d="M3 8h18v9h-3v-6H6v6H3z" />
+      <path d="M6 11h12" />
+      <rect x="9" y="14" width="6" height="5" />
+    </>
+  ),
+  kitchen: (
+    <>
+      <rect x="3" y="4" width="18" height="8" />
+      <circle cx="7.5" cy="8" r="2" />
+      <circle cx="12.5" cy="8" r="2" />
+      <rect x="15.5" y="5.8" width="3.8" height="4.4" />
+      <path d="M3 16h18" strokeDasharray="2 2" />
+    </>
+  ),
+  passage: (
+    <>
+      <path d="M3 7h18M3 17h18" />
+      <path d="M7 12h10M14 9.5l3 2.5-3 2.5" />
+    </>
+  ),
+  plot: (
+    <>
+      <rect x="5" y="4" width="14" height="14" strokeDasharray="3 1.5 1 1.5" />
+      <path d="M5 21h14M5 19.6v2.8M19 19.6v2.8" />
+    </>
+  ),
+}
+
+export function RoomGlyph({ type, size = 24, className = '' }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} className={className} fill="none" stroke="currentColor"
+      strokeWidth="1.2" strokeLinejoin="round" aria-hidden="true">
+      {glyphs[type] || glyphs.storage}
+    </svg>
+  )
+}
+
+function Icon({ children, size = 16, className = '' }) {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} className={className} fill="none" stroke="currentColor"
+      strokeWidth="1.4" strokeLinecap="square" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+
+export function ArrowRight(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2 8h11M9 4l4 4-4 4" />
+    </Icon>
+  )
+}
+
+export function ArrowLeft(props) {
+  return (
+    <Icon {...props}>
+      <path d="M14 8H3M7 4 3 8l4 4" />
+    </Icon>
+  )
+}
+
+export function Check(props) {
+  return (
+    <Icon {...props}>
+      <path d="m3 8.5 3 3 7-7" />
+    </Icon>
+  )
+}
+
+export function Cross(props) {
+  return (
+    <Icon {...props}>
+      <path d="m4 4 8 8M12 4l-8 8" />
+    </Icon>
+  )
+}
+
+export function Download(props) {
+  return (
+    <Icon {...props}>
+      <path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" />
+    </Icon>
+  )
+}
+
+export function Pencil(props) {
+  return (
+    <Icon {...props}>
+      <path d="m10.5 2.5 3 3-8 8H2.5v-3z" />
+    </Icon>
+  )
+}
+
+export function Printer(props) {
+  return (
+    <Icon {...props}>
+      <path d="M4 6V2h8v4M4 11H2V6h12v5h-2M4 9h8v5H4z" />
+    </Icon>
+  )
+}
+
+export function Shuffle(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2 4h3l6 8h3M2 12h3l1.6-2.1M9.4 6.1 11 4h3M12 2l2 2-2 2M12 10l2 2-2 2" />
+    </Icon>
+  )
+}
+
+// revision triangle used for redlines
+export function RevTriangle({ n, size = 22, className = '' }) {
+  return (
+    <svg viewBox="0 0 22 20" width={size} height={(size * 20) / 22} className={className} aria-hidden="true">
+      <path d="M11 1.5 20.5 18.5h-19z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      <text x="11" y="14.6" textAnchor="middle" fontSize="9" fontWeight="600" fill="currentColor" fontFamily="var(--font-mono)">
+        {n}
+      </text>
+    </svg>
+  )
+}

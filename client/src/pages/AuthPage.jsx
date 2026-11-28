@@ -1,8 +1,25 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Alert } from '../components/Feedback'
+import { Note } from '../components/Feedback'
+import { ArrowRight } from '../components/icons'
 import useAuth from '../hooks/useAuth'
 import { errorMessage } from '../services/api'
+import './pages.css'
+
+// a door drawn in plan, swinging open
+function DoorArt() {
+  return (
+    <svg viewBox="0 0 260 210" className="door-art" aria-hidden="true">
+      <rect className="door-art__wall" x="10" y="150" width="62" height="14" />
+      <rect className="door-art__wall" x="178" y="150" width="72" height="14" />
+      <path className="door-art__swing" pathLength="1" d="M 178 150 A 106 106 0 0 0 72 44" />
+      <line className="door-art__leaf" x1="72" y1="150" x2="178" y2="150" />
+      <line className="door-art__axis" x1="125" y1="176" x2="125" y2="196" />
+      <path className="door-art__arrow" d="M 119 182 L 125 170 L 131 182 Z" />
+      <text className="door-art__text" x="125" y="207" textAnchor="middle">ENTRY</text>
+    </svg>
+  )
+}
 
 export default function AuthPage({ mode }) {
   const registering = mode === 'register'
@@ -33,50 +50,59 @@ export default function AuthPage({ mode }) {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-16">
-      <div className="card p-6 sm:p-8">
-        <h1 className="text-2xl font-semibold text-stone-900">{registering ? 'Create an account' : 'Log in'}</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          {registering ? 'Save the plans you generate and come back to them later.' : 'Welcome back.'}
-        </p>
+    <div className="wrap auth">
+      <div className="sheet auth__sheet">
+        <div className="auth__intro">
+          <DoorArt />
+          <span className="eyebrow">{registering ? 'New account' : 'Sign in'}</span>
+          <h1 className="display auth__title">{registering ? 'Open a register' : 'Come in'}</h1>
+          <p className="muted">
+            {registering
+              ? 'An account keeps a register of your drawings: save plans, rename them and reopen them later.'
+              : 'Sign in to see the drawings in your register. You can draw plans without an account.'}
+          </p>
+        </div>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          {error && <Alert>{error}</Alert>}
-          {registering && (
-            <div>
-              <label className="label" htmlFor="name">Name</label>
-              <input id="name" className="field" autoComplete="name" required value={fields.name} onChange={set('name')} />
-            </div>
-          )}
-          <div>
-            <label className="label" htmlFor="email">Email</label>
-            <input id="email" type="email" className="field" autoComplete="email" required value={fields.email} onChange={set('email')} />
+        <form className="auth__form" onSubmit={submit}>
+          <div className="cells">
+            {registering && (
+              <label className="cell">
+                <span className="tb-label">Name</span>
+                <input className="cell__input" autoComplete="name" required value={fields.name} onChange={set('name')} />
+              </label>
+            )}
+            <label className="cell">
+              <span className="tb-label">Email</span>
+              <input className="cell__input" type="email" autoComplete="email" required value={fields.email} onChange={set('email')} />
+            </label>
+            <label className="cell">
+              <span className="tb-label">Password{registering ? ' · at least 6 characters' : ''}</span>
+              <input
+                className="cell__input"
+                type="password"
+                autoComplete={registering ? 'new-password' : 'current-password'}
+                minLength={registering ? 6 : undefined}
+                required
+                value={fields.password}
+                onChange={set('password')}
+              />
+            </label>
           </div>
-          <div>
-            <label className="label" htmlFor="password">Password</label>
-            <input
-              id="password"
-              type="password"
-              className="field"
-              autoComplete={registering ? 'new-password' : 'current-password'}
-              minLength={registering ? 6 : undefined}
-              required
-              value={fields.password}
-              onChange={set('password')}
-            />
-            {registering && <p className="mt-1 text-xs text-stone-500">At least 6 characters.</p>}
-          </div>
-          <button type="submit" className="btn-primary w-full py-2.5" disabled={busy}>
-            {busy ? 'Please wait…' : registering ? 'Create account' : 'Log in'}
+
+          {error && <Note>{error}</Note>}
+
+          <button type="submit" className="btn btn--ink btn--lg btn--block" disabled={busy}>
+            {busy ? 'One moment…' : registering ? 'Create account' : 'Sign in'}
+            {!busy && <ArrowRight />}
           </button>
-        </form>
 
-        <p className="mt-6 text-center text-sm text-stone-600">
-          {registering ? 'Already have an account? ' : 'New here? '}
-          <Link to={registering ? '/login' : '/register'} state={location.state} className="font-medium text-teal-700 hover:underline">
-            {registering ? 'Log in' : 'Create an account'}
-          </Link>
-        </p>
+          <p className="auth__switch">
+            {registering ? 'Already have an account? ' : 'New here? '}
+            <Link to={registering ? '/login' : '/register'} state={location.state}>
+              {registering ? 'Sign in' : 'Create an account'}
+            </Link>
+          </p>
+        </form>
       </div>
     </div>
   )

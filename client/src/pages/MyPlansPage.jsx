@@ -1,10 +1,44 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, PageSpinner } from '../components/Feedback'
+import PlanDrawing from '../components/drawing/PlanDrawing'
+import { Note, PageLoader } from '../components/Feedback'
+import { ArrowRight } from '../components/icons'
 import { errorMessage } from '../services/api'
 import { deletePlan, listPlans } from '../services/plans'
-import { formatArea, formatDate, formatLakh, formatMetres } from '../utils/format'
+import { formatArea, formatLakh, formatSheetDate } from '../utils/format'
+import './pages.css'
 
+function SheetCard({ plan, number, onDelete }) {
+  const s = plan.summary || {}
+  const clean = s.checksPassed === s.checksTotal
+  const facts = [s.title, s.builtUpArea ? formatArea(s.builtUpArea) : null, s.estimatedCost ? formatLakh(s.estimatedCost) : null]
+
+  return (
+    <article className="sheet card">
+      <Link to={`/plans/${plan.id}`} className="card__thumb" tabIndex={-1} aria-hidden="true">
+        {plan.preview ? <PlanDrawing plan={{ ...plan.preview, title: s.title }} mode="thumb" /> : <span className="card__empty mono">No preview</span>}
+      </Link>
+      <div className="card__block">
+        <span className="card__no mono">{String(number).padStart(3, '0')}</span>
+        <div className="card__title">
+          <Link to={`/plans/${plan.id}`}>{plan.name}</Link>
+          <span className="mono">{facts.filter(Boolean).join(' · ')}</span>
+        </div>
+      </div>
+      <div className="card__foot">
+        <span className="mono">{formatSheetDate(plan.updatedAt)}</span>
+        <span className={`mono card__checks${clean ? '' : ' is-red'}`}>
+          {s.checksPassed}/{s.checksTotal} checks
+        </span>
+        <button type="button" className="btn btn--quiet btn--sm card__delete" onClick={() => onDelete(plan)} aria-label={`Delete ${plan.name}`}>
+          Delete
+        </button>
+      </div>
+    </article>
+  )
+}
+
+// The drawing register: every saved plan as a sheet, newest first.
 export default function MyPlansPage() {
   const [plans, setPlans] = useState(null)
   const [error, setError] = useState('')
@@ -13,7 +47,7 @@ export default function MyPlansPage() {
     let active = true
     listPlans()
       .then((items) => active && setPlans(items))
-      .catch((err) => active && setError(errorMessage(err, 'Your plans could not be loaded.')))
+      .catch((err) => active && setError(errorMessage(err, 'Your drawings could not be loaded.')))
     return () => {
       active = false
     }
@@ -31,72 +65,53 @@ export default function MyPlansPage() {
     }
   }
 
-  return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-stone-900">My plans</h1>
-          <p className="text-sm text-stone-500">Plans you have saved from the planner.</p>
-        </div>
-        <Link to="/planner" className="btn-primary">
-          New plan
-        </Link>
-      </div>
+  // sheet numbers follow the order the plans were saved in
+  const numbers = Object.fromEntries(
+    [...(plans || [])].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).map((plan, i) => [plan.id, i + 1]),
+  )
 
-      <div className="mt-6 space-y-4">
-        {error && <Alert onClose={() => setError('')}>{error}</Alert>}
-        {!plans && !error && <PageSpinner label="Loading your plans…" />}
-        {plans && plans.length === 0 && (
-          <div className="card p-10 text-center">
-            <p className="font-medium text-stone-800">No saved plans yet</p>
-            <p className="mt-1 text-sm text-stone-500">Generate a plan and press Save to keep it here.</p>
-            <Link to="/planner" className="btn-primary mt-4">
-              Open the planner
-            </Link>
-          </div>
+  return (
+    <div className="wrap register">
+      <header className="register__head">
+        <div>
+          <span className="eyebrow">Sheet 02</span>
+          <h1 className="display register__title">Drawing register</h1>
+        </div>
+        {plans && (
+          <p className="register__count mono">
+            {plans.length} drawing{plans.length === 1 ? '' : 's'}
+          </p>
         )}
-        {plans && plans.length > 0 && (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {plans.map((plan) => {
-              const s = plan.summary || {}
-              const allPassed = s.checksPassed === s.checksTotal
-              return (
-                <li key={plan.id} className="card flex flex-col p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link to={`/plans/${plan.id}`} className="block truncate font-semibold text-stone-900 hover:text-teal-700">
-                        {plan.name}
-                      </Link>
-                      <p className="text-xs text-stone-500">Saved {formatDate(plan.updatedAt)}</p>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-800">{s.title}</span>
-                  </div>
-                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                    <dt className="text-stone-500">Size</dt>
-                    <dd className="text-stone-800">{s.width ? `${formatMetres(s.width)} × ${formatMetres(s.depth)}` : '—'}</dd>
-                    <dt className="text-stone-500">Built-up</dt>
-                    <dd className="text-stone-800">{s.builtUpArea ? formatArea(s.builtUpArea) : '—'}</dd>
-                    <dt className="text-stone-500">Estimate</dt>
-                    <dd className="text-stone-800">{s.estimatedCost ? formatLakh(s.estimatedCost) : '—'}</dd>
-                    <dt className="text-stone-500">Checks</dt>
-                    <dd className={allPassed ? 'text-emerald-700' : 'text-amber-700'}>
-                      {s.checksPassed}/{s.checksTotal} passed
-                    </dd>
-                  </dl>
-                  <div className="mt-5 flex gap-2">
-                    <Link to={`/plans/${plan.id}`} className="btn-secondary flex-1">
-                      Open
-                    </Link>
-                    <button type="button" className="btn-danger" onClick={() => remove(plan)}>
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
+        <Link to="/planner" className="btn btn--ink">
+          New brief
+          <ArrowRight />
+        </Link>
+      </header>
+
+      {error && <Note onClose={() => setError('')}>{error}</Note>}
+      {!plans && !error && <PageLoader label="Opening the register" />}
+
+      {plans && plans.length === 0 && (
+        <div className="sheet register__empty">
+          <span className="eyebrow">Register empty</span>
+          <h2 className="heading">No drawings saved yet</h2>
+          <p className="muted">Draw a plan in the planner and press “Save to my drawings” to keep it here.</p>
+          <Link to="/planner" className="btn btn--ink">
+            Open the planner
+            <ArrowRight />
+          </Link>
+        </div>
+      )}
+
+      {plans && plans.length > 0 && (
+        <ul className="register__grid">
+          {plans.map((plan) => (
+            <li key={plan.id}>
+              <SheetCard plan={plan} number={numbers[plan.id]} onDelete={remove} />
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

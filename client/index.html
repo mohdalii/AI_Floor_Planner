@@ -1,11 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-print="white">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Generate buildable floor plans with walls, doors, windows, CAD drawings and a cost estimate from a list of rooms." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>AI Floor Planner</title>
+    <script>
+      // pick the print style before the first paint: the saved choice, else
+      // blueprint for a dark system theme
+      try {
+        var saved = localStorage.getItem('floor-planner-print')
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.dataset.print = saved === 'blue' || saved === 'white' ? saved : dark ? 'blue' : 'white'
+      } catch (e) {
+        document.documentElement.dataset.print = 'white'
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,14 +1,32 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Alert, PageSpinner, Spinner } from '../components/Feedback'
-import PlanResult from '../components/PlanResult'
+import { Note, PageLoader } from '../components/Feedback'
+import { ArrowLeft, Pencil, Printer } from '../components/icons'
+import PlanSheet from '../components/sheet/PlanSheet'
+import useAuth from '../hooks/useAuth'
 import { errorMessage } from '../services/api'
 import { deletePlan, exportPlan, getPlan, renamePlan } from '../services/plans'
-import { downloadBlob, formatDate, slug } from '../utils/format'
+import { downloadBlob, downloadJSON, slug } from '../utils/format'
+import { DEFAULT_REQUIREMENTS } from '../utils/requirements'
+import { writeSession } from '../utils/session'
+import './pages.css'
+
+// saved requirements -> the planner's form
+function toForm(requirements = {}) {
+  const form = { ...DEFAULT_REQUIREMENTS }
+  for (const key of ['bedrooms', 'bathrooms', 'balconies', 'storages', 'quality']) {
+    if (requirements[key] !== undefined && requirements[key] !== null) form[key] = requirements[key]
+  }
+  if (requirements.plotWidth && requirements.plotDepth) {
+    Object.assign(form, { usePlot: true, plotWidth: requirements.plotWidth, plotDepth: requirements.plotDepth, plotUnit: requirements.plotUnit || 'm' })
+  }
+  return form
+}
 
 export default function PlanDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [loaded, setLoaded] = useState(null) // { id, saved } or { id, error }
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
@@ -18,33 +36,39 @@ export default function PlanDetailPage() {
     let active = true
     getPlan(id)
       .then((saved) => active && setLoaded({ id, saved }))
-      .catch((err) => active && setLoaded({ id, error: errorMessage(err, 'This plan could not be loaded.') }))
+      .catch((err) => active && setLoaded({ id, error: errorMessage(err, 'This drawing could not be loaded.') }))
     return () => {
       active = false
     }
   }, [id])
 
   if (!loaded || loaded.id !== id) {
-    return <PageSpinner label="Loading plan…" />
+    return <PageLoader label="Fetching the drawing" />
   }
   if (loaded.error) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-16">
-        <Alert>{loaded.error}</Alert>
-        <Link to="/plans" className="btn-secondary mt-4">
-          Back to my plans
+      <div className="wrap detail">
+        <Note>{loaded.error}</Note>
+        <Link to="/plans" className="btn detail__back">
+          <ArrowLeft />
+          Back to the register
         </Link>
       </div>
     )
   }
 
   const { saved } = loaded
+  const variant = saved.requirements?.variant ?? saved.plan.variant ?? null
 
   async function download(format) {
     setDownloading(format)
+    setError('')
     try {
-      const blob = await exportPlan(saved.plan, format, saved.name.toUpperCase())
-      downloadBlob(blob, `${slug(saved.name)}.${format}`)
+      if (format === 'json') {
+        downloadJSON(saved.plan, `${slug(saved.name)}.json`)
+      } else {
+        downloadBlob(await exportPlan(saved.plan, format, saved.name.toUpperCase()), `${slug(saved.name)}.${format}`)
+      }
     } catch (err) {
       setError(errorMessage(err, 'The drawing could not be created.'))
     } finally {
@@ -59,7 +83,7 @@ export default function PlanDetailPage() {
       setLoaded({ id, saved: { ...saved, name: updated.name, updatedAt: updated.updatedAt } })
       setEditing(null)
     } catch (err) {
-      setError(errorMessage(err, 'The plan could not be renamed.'))
+      setError(errorMessage(err, 'The drawing could not be renamed.'))
     }
   }
 
@@ -71,50 +95,80 @@ export default function PlanDetailPage() {
       await deletePlan(saved.id)
       navigate('/plans', { replace: true })
     } catch (err) {
-      setError(errorMessage(err, 'The plan could not be deleted.'))
+      setError(errorMessage(err, 'The drawing could not be deleted.'))
     }
   }
 
+  // carry the brief and this plan over to the planner
+  function reopen() {
+    const form = toForm(saved.requirements)
+    writeSession({ form, result: { plan: saved.plan, form, variant: variant ?? 0, at: saved.createdAt } })
+    navigate('/planner')
+  }
+
+  const projectEditor =
+    editing !== null ? (
+      <form className="tb-save" onSubmit={rename}>
+        <input className="field" aria-label="Drawing name" value={editing} maxLength={80} required autoFocus
+          onChange={(event) => setEditing(event.target.value)} />
+        <div className="tb-save__buttons">
+          <button type="submit" className="btn btn--ink btn--sm">
+            Rename
+          </button>
+          <button type="button" className="btn btn--sm" onClick={() => setEditing(null)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    ) : (
+      <div className="tb-edit">
+        <strong className="tb-project">{saved.name}</strong>
+        <button type="button" className="btn btn--quiet btn--sm" onClick={() => setEditing(saved.name)} aria-label="Rename this drawing"
+          title="Rename">
+          <Pencil />
+        </button>
+      </div>
+    )
+
   const actions = (
     <>
-      <button type="button" className="btn-secondary" onClick={() => download('png')} disabled={!!downloading}>
-        {downloading === 'png' ? <Spinner className="h-4 w-4" /> : null} PNG
+      <button type="button" className="btn btn--ink" onClick={reopen} title="Open the brief and this plan in the planner">
+        Reopen in the planner
       </button>
-      <button type="button" className="btn-secondary" onClick={() => download('dxf')} disabled={!!downloading}>
-        {downloading === 'dxf' ? <Spinner className="h-4 w-4" /> : null} DXF (CAD)
+      <div className="tb-actions__row">
+        {['png', 'dxf', 'json'].map((format) => (
+          <button key={format} type="button" className="btn btn--sm" onClick={() => download(format)} disabled={Boolean(downloading)}>
+            {downloading === format ? '…' : format.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="btn btn--quiet btn--sm" onClick={() => window.print()}>
+        <Printer />
+        Print the sheet
       </button>
-      <button type="button" className="btn-secondary" onClick={() => setEditing(saved.name)}>
-        Rename
-      </button>
-      <button type="button" className="btn-danger" onClick={remove}>
-        Delete
+      <button type="button" className="btn btn--red btn--sm" onClick={remove}>
+        Delete drawing
       </button>
     </>
   )
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <Link to="/plans" className="text-teal-700 hover:underline">
-          ← My plans
+    <div className="wrap detail">
+      <nav className="crumbs mono no-print" aria-label="Breadcrumb">
+        <Link to="/plans">
+          <ArrowLeft />
+          Drawing register
         </Link>
-        <span className="text-stone-500">Saved {formatDate(saved.createdAt)}</span>
-      </div>
-      {error && <Alert onClose={() => setError('')}>{error}</Alert>}
-      {editing !== null && (
-        <form onSubmit={rename} className="card flex flex-wrap items-end gap-3 p-4">
-          <div className="min-w-60 flex-1">
-            <label className="label" htmlFor="rename">Plan name</label>
-            <input id="rename" className="field" value={editing} maxLength={80} required autoFocus
-              onChange={(event) => setEditing(event.target.value)} />
-          </div>
-          <button type="submit" className="btn-primary">Save name</button>
-          <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>
-            Cancel
-          </button>
-        </form>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{saved.name}</span>
+      </nav>
+      {error && (
+        <div className="no-print">
+          <Note onClose={() => setError('')}>{error}</Note>
+        </div>
       )}
-      <PlanResult plan={saved.plan} heading={saved.name} actions={actions} />
+      <PlanSheet plan={saved.plan} project={saved.name} projectEditor={projectEditor} rev={variant} client={user?.name}
+        date={saved.createdAt} actions={actions} animate />
     </div>
   )
 }

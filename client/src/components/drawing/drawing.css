@@ -1,0 +1,423 @@
+/* plan drawings - every colour comes from the print tokens */
+
+.plan {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-sans);
+  user-select: none;
+}
+
+.room__floor {
+  fill: var(--sheet);
+  transition: fill 0.3s;
+}
+
+.room--passage .room__floor {
+  fill: var(--sheet-2);
+}
+
+.room__hatch,
+.plan-marker,
+.plan-walls,
+.plan-openings,
+.room-label,
+.dims,
+.entry,
+.road,
+.scale,
+.site,
+.redlines,
+.construct,
+.keynote {
+  pointer-events: none;
+}
+
+.plan-marker {
+  fill: var(--marker);
+  mix-blend-mode: var(--marker-blend);
+  animation: fade-in 0.15s both;
+}
+
+.room__hit {
+  fill: transparent;
+  cursor: crosshair;
+  outline: none;
+}
+
+.room__hit:focus-visible {
+  stroke: var(--blue);
+  stroke-width: 0.05;
+  stroke-dasharray: 0.14 0.08;
+}
+
+.hatch-line {
+  fill: none;
+  stroke: var(--hatch);
+  stroke-width: 0.012;
+}
+
+.hatch-dot {
+  fill: var(--hatch);
+}
+
+.wall {
+  fill: var(--wall);
+}
+
+.railing {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 0.02;
+}
+
+.window rect {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 0.018;
+}
+
+.window line {
+  stroke: var(--ink);
+  stroke-width: 0.014;
+}
+
+.door__leaf {
+  stroke: var(--ink);
+  stroke-width: 0.035;
+}
+
+.door--entrance .door__leaf {
+  stroke-width: 0.055;
+}
+
+.door__swing {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 0.014;
+}
+
+.plan--thumb .door__leaf {
+  stroke-width: 0.05;
+}
+
+.plan--thumb .door__swing {
+  stroke-width: 0.03;
+}
+
+.room-label text {
+  paint-order: stroke fill;
+  stroke: var(--sheet);
+  stroke-linejoin: round;
+}
+
+.room-label--passage text {
+  stroke: var(--sheet-2);
+}
+
+.room-label__name {
+  fill: var(--ink);
+  font-weight: 640;
+  font-stretch: 80%;
+  letter-spacing: 0.04em;
+}
+
+.room-label__size {
+  fill: var(--ink-2);
+  font-family: var(--font-mono);
+}
+
+.dims line {
+  stroke: var(--ink-2);
+  stroke-width: 0.014;
+}
+
+.dims .tick {
+  stroke: var(--ink);
+  stroke-width: 0.034;
+}
+
+.dims text,
+.scale text,
+.site text {
+  fill: var(--ink-2);
+  font-family: var(--font-mono);
+}
+
+.entry line {
+  stroke: var(--ink);
+  stroke-width: 0.03;
+}
+
+.entry path {
+  fill: var(--ink);
+}
+
+.entry text {
+  fill: var(--ink);
+  font-weight: 650;
+  font-stretch: 80%;
+  letter-spacing: 0.14em;
+}
+
+.road line {
+  stroke: var(--ink-2);
+  stroke-width: 0.025;
+}
+
+.road .road__centre {
+  stroke-width: 0.014;
+  stroke-dasharray: 0.5 0.3;
+}
+
+.road text {
+  fill: var(--ink-2);
+  font-family: var(--font-mono);
+  letter-spacing: 0.35em;
+}
+
+.scale__fill {
+  fill: var(--ink);
+}
+
+.scale__empty {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 0.015;
+}
+
+.site rect {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 0.03;
+  stroke-dasharray: 0.35 0.12 0.06 0.12;
+}
+
+.cloud {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 0.035;
+  stroke-linejoin: round;
+  transition: stroke-width 0.15s;
+}
+
+.redline.is-active .cloud {
+  stroke-width: 0.065;
+}
+
+.rev-tag polygon {
+  fill: var(--sheet);
+  stroke: var(--red);
+  stroke-width: 0.03;
+  stroke-linejoin: round;
+}
+
+.rev-tag text {
+  fill: var(--red);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.keynote circle {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 0.03;
+  transition: fill 0.15s;
+}
+
+.keynote text {
+  fill: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  transition: fill 0.15s;
+}
+
+.keynote.is-active circle {
+  fill: var(--ink);
+}
+
+.keynote.is-active text {
+  fill: var(--sheet);
+}
+
+/* ---------- plotter intro: construction lines, then ink ---------- */
+
+.construct rect {
+  fill: none;
+  stroke: var(--construct);
+  stroke-width: 0.022;
+}
+
+.plan--plot .construct rect {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation:
+    draw 0.7s var(--ease) calc(var(--i) * 45ms) forwards,
+    fade-out 0.7s 1.8s forwards;
+}
+
+.plan--plot .room__floor,
+.plan--plot .room__hatch {
+  animation: fade-in 0.6s 0.5s both;
+}
+
+.plan--plot .wall,
+.plan--plot .railing {
+  transform-box: fill-box;
+  animation: draw-x 0.32s var(--ease) both;
+  animation-delay: calc(0.4s + var(--i) * 16ms);
+}
+
+.plan--plot .is-h {
+  transform-origin: 0 50%;
+}
+
+.plan--plot .is-v {
+  transform-origin: 50% 0;
+  animation-name: draw-y;
+}
+
+.plan--plot .window {
+  animation: fade-in 0.3s 1.05s both;
+}
+
+.plan--plot .door__leaf {
+  animation: fade-in 0.3s 1.1s both;
+}
+
+.plan--plot .door__swing {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.45s var(--ease) 1.15s forwards;
+}
+
+.plan--plot .room-label {
+  animation: fade-in 0.4s 1.35s both;
+}
+
+.plan--plot .dims,
+.plan--plot .entry,
+.plan--plot .road,
+.plan--plot .scale,
+.plan--plot .site {
+  animation: fade-in 0.5s 1.45s both;
+}
+
+.plan--plot .cloud {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.8s var(--ease) 1.7s forwards;
+}
+
+.plan--plot .rev-tag {
+  animation: fade-in 0.3s 2.2s both;
+}
+
+.plan--plot .keynote {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pop 0.35s var(--ease) both;
+  animation-delay: calc(1.8s + var(--i) * 90ms);
+}
+
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes draw-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes draw-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* ---------- stage diagrams (model -> solver -> planner) ---------- */
+
+.stage {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-mono);
+}
+
+.stage__room rect {
+  fill: var(--ink);
+  fill-opacity: 0.085;
+  stroke: var(--ink);
+  stroke-width: 1;
+  transition:
+    transform 0.9s var(--ease),
+    opacity 0.5s;
+}
+
+.stage__room--front_door rect {
+  fill: var(--red);
+  fill-opacity: 0.5;
+  stroke: var(--red);
+}
+
+.stage__room--passage rect {
+  fill-opacity: 0.03;
+  stroke-dasharray: 4 3;
+}
+
+.stage__room text {
+  fill: var(--ink);
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  transition:
+    transform 0.9s var(--ease),
+    opacity 0.5s;
+}
+
+.stage__room {
+  transition: opacity 0.5s;
+}
+
+.stage__ghost rect {
+  fill: none;
+  stroke: var(--construct);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.stage__walls {
+  transition: opacity 0.6s 0.4s;
+}
+
+.stage__walls rect {
+  fill: var(--wall);
+}
+
+.stage__walls .railing {
+  fill: var(--sheet);
+  stroke: var(--ink);
+  stroke-width: 0.02;
+}

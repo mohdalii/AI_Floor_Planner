@@ -1,68 +1,89 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Spinner } from '../components/Feedback'
-import PlanResult from '../components/PlanResult'
-import PlanViewer from '../components/PlanViewer'
-import RequirementsForm from '../components/RequirementsForm'
-import samplePlan from '../assets/sample-plan.json'
+import BriefForm from '../components/brief/BriefForm'
+import { Note } from '../components/Feedback'
+import { Printer, Shuffle } from '../components/icons'
+import Drafting from '../components/sheet/Drafting'
+import EmptySheet from '../components/sheet/EmptySheet'
+import PlanSheet from '../components/sheet/PlanSheet'
 import useAuth from '../hooks/useAuth'
 import { errorMessage } from '../services/api'
 import { exportPlan, generatePlan, savePlan } from '../services/plans'
-import { downloadBlob, slug } from '../utils/format'
-import { DEFAULT_REQUIREMENTS, describeRequirements, toRequest } from '../utils/requirements'
+import { downloadBlob, downloadJSON, revLetter, slug } from '../utils/format'
+import { DEFAULT_REQUIREMENTS, describeRequirements, savedRequirements, toRequest } from '../utils/requirements'
+import { readSession, writeSession } from '../utils/session'
+import './pages.css'
 
-// keep the last plan when the page reloads or the user goes off to log in
-const STORAGE_KEY = 'floor-planner-session'
-
-function restore() {
-  try {
-    return JSON.parse(sessionStorage.getItem(STORAGE_KEY)) || {}
-  } catch {
-    return {}
-  }
-}
+const FORMATS = [
+  ['png', 'PNG drawing with furniture'],
+  ['dxf', 'DXF for AutoCAD'],
+  ['json', 'Plan data as JSON'],
+]
 
 export default function PlannerPage() {
   const { user } = useAuth()
-  const [form, setForm] = useState(() => restore().form || DEFAULT_REQUIREMENTS)
-  const [result, setResult] = useState(() => restore().result || null)
-  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState(() => readSession().form || DEFAULT_REQUIREMENTS)
+  const [result, setResult] = useState(() => readSession().result || null)
+  const [busy, setBusy] = useState(null) // { variant } while a plan is generated
+  const [fresh, setFresh] = useState(false) // plot the next drawing in
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(null)
   const [saveName, setSaveName] = useState(null)
   const [saving, setSaving] = useState(false)
   const [downloading, setDownloading] = useState('')
+  const briefRef = useRef(null)
+  const boardRef = useRef(null)
 
   useEffect(() => {
-    try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ form, result }))
-    } catch {
-      // storage full or disabled - not worth bothering the user about
-    }
+    writeSession({ form, result })
   }, [form, result])
 
   async function run(requirements, variant) {
-    setBusy(true)
+    // bring the sheet into view so the drafting and the new plan are seen -
+    // on a phone the sheet sits below the brief
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    boardRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+    setBusy({ variant })
     setError('')
     setNotice(null)
     setSaveName(null)
     try {
       const plan = await generatePlan(toRequest(requirements, variant))
-      setResult({ plan, form: requirements, variant })
+      setResult({ plan, form: requirements, variant, at: new Date().toISOString() })
+      setFresh(true)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
+
+  // Ctrl+Enter (Cmd+Enter) submits the brief from anywhere on the page, with
+  // the same validation as the button
+  const onShortcut = useEffectEvent((event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !busy) {
+      event.preventDefault()
+      briefRef.current?.requestSubmit()
+    }
+  })
+
+  useEffect(() => {
+    const handler = (event) => onShortcut(event)
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
 
   async function download(format) {
     setDownloading(format)
     setError('')
     try {
-      const title = `${result.plan.title} floor plan`
-      const blob = await exportPlan(result.plan, format, title.toUpperCase())
-      downloadBlob(blob, `${slug(describeRequirements(result.form))}-option-${result.variant + 1}.${format}`)
+      const name = `${slug(describeRequirements(result.form))}-rev-${revLetter(result.variant).toLowerCase()}`
+      if (format === 'json') {
+        downloadJSON(result.plan, `${name}.json`)
+      } else {
+        const title = `${result.plan.title} residence - rev ${revLetter(result.variant)}`.toUpperCase()
+        downloadBlob(await exportPlan(result.plan, format, title), `${name}.${format}`)
+      }
     } catch (err) {
       setError(errorMessage(err, 'The drawing could not be created.'))
     } finally {
@@ -75,17 +96,7 @@ export default function PlannerPage() {
     setSaving(true)
     setError('')
     try {
-      const { form: f, variant, plan } = result
-      const requirements = {
-        bedrooms: f.bedrooms,
-        bathrooms: f.bathrooms,
-        balconies: f.balconies,
-        storages: f.storages,
-        quality: f.quality,
-        variant,
-        ...(f.usePlot ? { plotWidth: Number(f.plotWidth), plotDepth: Number(f.plotDepth), plotUnit: f.plotUnit } : {}),
-      }
-      const saved = await savePlan({ name: saveName, requirements, plan })
+      const saved = await savePlan({ name: saveName, requirements: savedRequirements(result.form, result.variant), plan: result.plan })
       setSaveName(null)
       setNotice({ id: saved.id, name: saved.name })
     } catch (err) {
@@ -95,93 +106,91 @@ export default function PlannerPage() {
     }
   }
 
-  const actions = result && (
+  const drafting = busy ? <Drafting label={`Drafting rev ${revLetter(busy.variant)}`} /> : null
+
+  const actions = result && (saveName !== null ? (
+    <form className="tb-save" onSubmit={save}>
+      <label className="tb-label" htmlFor="plan-name">
+        Name in your register
+      </label>
+      <input id="plan-name" className="field" value={saveName} maxLength={80} required autoFocus
+        onChange={(event) => setSaveName(event.target.value)} />
+      <div className="tb-save__buttons">
+        <button type="submit" className="btn btn--ink btn--sm" disabled={saving}>
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+        <button type="button" className="btn btn--sm" onClick={() => setSaveName(null)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  ) : (
     <>
-      <button type="button" className="btn-secondary" onClick={() => run(result.form, result.variant + 1)} disabled={busy}>
-        Try another layout
+      <button type="button" className="btn btn--ink" onClick={() => run(result.form, result.variant + 1)} disabled={Boolean(busy)}
+        title="Same rooms, a different arrangement">
+        <Shuffle />
+        Another layout
+        <span className="tb-actions__hint">rev {revLetter(result.variant + 1)}</span>
       </button>
-      <button type="button" className="btn-secondary" onClick={() => download('png')} disabled={!!downloading}>
-        {downloading === 'png' ? <Spinner className="h-4 w-4" /> : null} PNG
-      </button>
-      <button type="button" className="btn-secondary" onClick={() => download('dxf')} disabled={!!downloading}>
-        {downloading === 'dxf' ? <Spinner className="h-4 w-4" /> : null} DXF (CAD)
-      </button>
+      <div className="tb-actions__row">
+        {FORMATS.map(([format, title]) => (
+          <button key={format} type="button" className="btn btn--sm" title={title} onClick={() => download(format)} disabled={Boolean(downloading)}>
+            {downloading === format ? '…' : format.toUpperCase()}
+          </button>
+        ))}
+      </div>
       {user ? (
-        <button type="button" className="btn-primary" onClick={() => setSaveName(describeRequirements(result.form))}>
-          Save
+        <button type="button" className="btn" onClick={() => setSaveName(describeRequirements(result.form))}>
+          Save to my drawings
         </button>
       ) : (
-        <Link to="/login" state={{ from: '/planner' }} className="btn-primary">
-          Log in to save
+        <Link to="/login" state={{ from: '/planner' }} className="btn">
+          Sign in to save
         </Link>
       )}
+      <button type="button" className="btn btn--quiet btn--sm" onClick={() => window.print()}>
+        <Printer />
+        Print the sheet
+      </button>
     </>
-  )
+  ))
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
-      <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
-        <aside className="lg:sticky lg:top-20 lg:self-start">
-          <RequirementsForm value={form} onChange={setForm} onSubmit={() => run(form, 0)} busy={busy} />
-        </aside>
+    <div className="wrap planner">
+      <aside className="planner__brief no-print">
+        <BriefForm ref={briefRef} value={form} onChange={setForm} onSubmit={() => run(form, 0)} busy={Boolean(busy)} />
+      </aside>
 
-        <div className="min-w-0 space-y-4">
-          {error && <Alert onClose={() => setError('')}>{error}</Alert>}
-          {notice && (
-            <Alert kind="success" onClose={() => setNotice(null)}>
-              Saved as “{notice.name}”.{' '}
-              <Link to={`/plans/${notice.id}`} className="font-medium underline">
-                Open it
-              </Link>{' '}
-              or see <Link to="/plans" className="font-medium underline">all your plans</Link>.
-            </Alert>
-          )}
-          {saveName !== null && (
-            <form onSubmit={save} className="card flex flex-wrap items-end gap-3 p-4">
-              <div className="min-w-60 flex-1">
-                <label className="label" htmlFor="plan-name">Plan name</label>
-                <input id="plan-name" className="field" value={saveName} maxLength={80} required autoFocus
-                  onChange={(event) => setSaveName(event.target.value)} />
-              </div>
-              <button type="submit" className="btn-primary" disabled={saving}>
-                {saving ? 'Saving…' : 'Save plan'}
-              </button>
-              <button type="button" className="btn-secondary" onClick={() => setSaveName(null)}>
-                Cancel
-              </button>
-            </form>
-          )}
-
-          <div className="relative">
-            {result ? (
-              <PlanResult
-                key={`${result.variant}-${result.plan.metrics.score}`}
-                plan={result.plan}
-                heading={`${result.plan.title} floor plan - option ${result.variant + 1}`}
-                actions={actions}
-              />
-            ) : (
-              <div className="card p-6">
-                <h2 className="text-lg font-semibold text-stone-900">Your plan will appear here</h2>
-                <p className="mt-1 text-sm text-stone-600">
-                  Choose the rooms on the left and press <span className="font-medium">Generate floor plan</span>. Each
-                  plan takes a second or two; use “Try another layout” to see alternatives for the same rooms.
-                </p>
-                <div className="mt-6 opacity-40">
-                  <PlanViewer plan={samplePlan} showLabels={false} showDimensions={false} className="mx-auto h-auto max-h-[55vh] w-full" />
-                </div>
-              </div>
-            )}
-            {busy && (
-              <div className="absolute inset-0 flex items-start justify-center rounded-xl bg-white/70 pt-32 backdrop-blur-[1px]">
-                <div className="card flex items-center gap-3 px-5 py-4 text-sm text-stone-700">
-                  <Spinner />
-                  Generating your floor plan…
-                </div>
-              </div>
-            )}
+      <div ref={boardRef} className="planner__board">
+        {error && (
+          <div className="no-print">
+            <Note onClose={() => setError('')}>{error}</Note>
           </div>
-        </div>
+        )}
+        {notice && (
+          <div className="no-print">
+            <Note kind="ok" title="Saved to your drawings" onClose={() => setNotice(null)}>
+              “{notice.name}” is in your register. <Link to={`/plans/${notice.id}`}>Open it</Link> or{' '}
+              <Link to="/plans">see all your drawings</Link>.
+            </Note>
+          </div>
+        )}
+
+        {result ? (
+          <PlanSheet
+            key={`${result.variant}-${result.at || result.plan.metrics.score}`}
+            plan={result.plan}
+            project={`${result.plan.title} residence`}
+            rev={result.variant}
+            client={user?.name}
+            date={result.at}
+            actions={actions}
+            animate={fresh}
+            overlay={drafting}
+          />
+        ) : (
+          <EmptySheet overlay={drafting} />
+        )}
       </div>
     </div>
   )
