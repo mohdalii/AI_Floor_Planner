@@ -2,16 +2,17 @@
 
 Generate buildable residential floor plans from a list of rooms.
 
-You choose the rooms you need - bedrooms, bathrooms, halls, balconies and store rooms, a separate dining room and a sit-out at the entrance if you want them - and, optionally, your plot size. A transformer trained on thousands of real apartment plans proposes where the rooms go, a rule-based solver and a space planner turn that into a plan with walls, doors and windows that meets Indian building-code room sizes, and the app gives you a CAD drawing, a room schedule, a cost estimate and the list of checks the plan passes.
+You choose the rooms you need - bedrooms, bathrooms, halls, balconies and store rooms, a separate dining room, a sit-out at the entrance and car parking if you want them - and, optionally, your plot size and how much of it to build on. A transformer trained on thousands of real apartment plans proposes where the rooms go, a rule-based solver and a space planner turn that into a plan with walls, doors and windows that meets Indian building-code room sizes, and the app gives you a CAD drawing, a room schedule, a cost estimate and the list of checks the plan passes. You can then change anything by hand - move and stretch walls, add or remove rooms, doors and windows - and every change is redrawn and checked again.
 
 ![A generated 3 BHK plan](dataset/generated_plans/demo_plan.png)
 
 ## Features
 
-- **Room programme in, complete plan out** - 1-5 bedrooms, 1-5 bathrooms, 1-2 halls (a living room, plus a family hall), 0-3 balconies and 0-2 store rooms; dining in the living room or as a room of its own; an optional sit-out at the entrance. A kitchen is always included.
-- **Fits your plot** - give a plot size such as 30×40 ft (width = road side) and the house is planned to fill it; on a much larger plot the house is placed on it with open space around.
+- **Room programme in, complete plan out** - 1-5 bedrooms, 1-5 bathrooms, 1-2 halls (a living room, plus a family hall), 0-3 balconies and 0-2 store rooms; dining in the living room or as a room of its own; an optional sit-out at the entrance and open car parking for one or two cars. A kitchen is always included.
+- **Fits your plot, at the plinth area you want** - give a plot size such as 30×50 ft (width = road side) and, if you like, the plinth (built-up) area, e.g. 1,000 sq ft. The house is planned at that size inside the plot and the rest is left open, so its outline follows the rooms - L-, T- or U-shaped - instead of always being a rectangle. Car parking goes on the open ground, straight off the road. Without a plinth area the house is sized from the rooms and, on a large plot, given up to half as much room again.
+- **Edit the plan by hand** - after a plan is drawn you can stretch walls or take them down, move and resize rooms, draw new rooms, halls, balconies or anything else at any size, put doors and windows wherever you want and delete anything. Each change is redrawn with proper walls, re-checked and re-priced, with undo and redo, and the edited plan can be saved.
 - **Built to Indian standards** - room sizes checked against the NBC 2016 minimums using clear (wall-face to wall-face) dimensions, sizes shown in feet and inches, costs in rupees.
-- **House rules** - entrance on the road side into the living area (through the sit-out when there is one), bedrooms off a hall or a passage, attached bathrooms plus a common bath, kitchen opening onto the dining area, a separate dining room between the hall and the kitchen, a single store room off the kitchen, daylight for every habitable room, balconies on the outside, no wasted space.
+- **House rules** - entrance on the road side into the living area (through the sit-out when there is one), bedrooms off a hall or a passage, attached bathrooms plus a common bath, kitchen opening onto the dining area, a separate dining room between the hall and the kitchen, a single store room off the kitchen, daylight for every habitable room, balconies on the outside, parking big enough for the cars and open to the road, the plinth area as asked, no wasted space.
 - **Drawings** - interactive plan in the browser, CAD-style PNG with furniture, a layered DXF that opens in AutoCAD, and an A4 print of the plan sheet.
 - **Cost estimate** - per-square-foot estimate for basic, standard and premium construction, split into materials and trades, with cement and steel quantities.
 - **Alternatives** - "Another layout" asks the model for a different arrangement of the same rooms, drawn as the next revision.
@@ -23,10 +24,11 @@ The interface is laid out like a set of architectural drawings rather than a das
 
 ![The planner: brief on the left, plan sheet with title block on the right](docs/screenshots/planner.png)
 
-- **Brief** - rooms are counted next to their plan symbols, with a choice of dining in the hall or a separate dining room and of a sit-out at the entrance; the plot is drawn to scale as you type, with the road side marked; the specification sets the cost estimate. `Ctrl+Enter` draws the plan from anywhere on the page.
+- **Brief** - rooms are counted next to their plan symbols, with a choice of dining in the hall or a separate dining room, of a sit-out at the entrance and of parking for one or two cars; the plot is drawn to scale as you type, with the road side marked, and the plinth area shows how much of it will be built on; the specification sets the cost estimate. `Ctrl+Enter` draws the plan from anywhere on the page.
 - **Plan sheet** - the drawing is plotted in (construction lines first, then the walls), with hatched wet areas, chain dimensions in feet and inches, the road side and a scale bar. Pointing at a room, or at its row in the schedule, highlights it and shows its size and the room it opens from.
 - **Title block** - project, revision (each “Another layout” is the next revision: A, B, C …), sizes, built-up and carpet areas, the estimate and a stamp with the checks that passed, plus the downloads.
 - **Sheet index** - the room schedule, compliance (each failed check is numbered and clouded in red on the drawing), the estimate as an abstract of cost with cement and steel quantities, and the process, where you can watch the rooms move from the model's prediction through the solver to the final plan.
+- **Plan editor** - "Edit the plan" turns the sheet into a drafting table (below). A tool strip sits over the drawing - Select, Room, Door, Window and Wall - and the title block shows the properties of whatever is selected. Drag a wall and every room edge on it moves, so the rooms either side grow and shrink together and stay rectangles; drag a room onto open ground or pull its corner handles; draw a room on open ground, or across one end of a room to take that end off it; click a wall for a door (it opens into the room on the side you point from) or a window; click a wall between two rooms to take it down. Lengths can be typed as 12'6" or 3.8 m, everything snaps to a 3" grid and to the walls around it, and arrow keys nudge the selection. After each change the server redraws the plan and runs the checks again, so the stamp, the redlines, the areas and the estimate stay up to date; `Ctrl+Z` / `Ctrl+Y` undo and redo. Saved drawings can be edited the same way.
 - **Whiteprint or blueprint** - one switch re-inks every sheet; printing always gives a clean A4 landscape whiteprint of the plan sheet.
 - **Drawing register** - saved plans are listed as numbered sheets with thumbnails.
 
@@ -34,22 +36,27 @@ The interface is laid out like a set of architectural drawings rather than a das
 | --- | --- |
 | ![Landing page with an annotated sample plan](docs/screenshots/home.png) | ![The planner in blueprint mode](docs/screenshots/blueprint.png) |
 
+![The plan editor: a wall being stretched, with the tools above the drawing and the selected wall's properties in the title block](docs/screenshots/editor.png)
+
 ## How a plan is generated
 
 ```mermaid
 flowchart LR
-    A["Requirements<br/>room counts, optional plot"] --> B["RoomGeometryV4<br/>transformer"]
+    A["Requirements<br/>room counts, optional plot and plinth"] --> B["RoomGeometryV4<br/>transformer"]
     B --> C["Rule-based solver<br/>overlaps, house rules"]
     C --> D["Space planner<br/>slicing tree + simulated annealing"]
     D --> E["Walls, doors, windows<br/>checks, areas"]
     E --> F["Web view / PNG / DXF"]
     E --> G["Cost estimate"]
+    F --> H["Plan editor<br/>changes by hand"]
+    H -->|rebuild| E
 ```
 
 1. **Geometry model** (`python/app/ml`). `RoomGeometryV4` is a 3-layer transformer encoder (463k parameters). Each room is a token made of its type, its index within that type and the plan's global features (plot area, layout style, room counts); the model predicts a box (centre, width, height) for every room. It was trained on the [ResPlan](https://www.kaggle.com/datasets/resplan/resplan) dataset of 17,000 residential plans.
 2. **Rule-based solver** (`python/app/solver`). The raw boxes overlap (about 30% of room pairs). The solver moves rooms with a tiered cost - first remove overlaps, then satisfy the house rules (attached bath next to its bedroom, kitchen next to the hall, entrance and balconies on the outside), and only then stay close to the prediction.
-3. **Space planner** (`python/app/planner`). The solved arrangement is turned into a *slicing tree*: the building rectangle is cut in two by a wall, each half is cut again, and so on, with rooms as leaves. Every slicing tree fills the building exactly, and each cut is placed by area so rooms get their target sizes. Simulated annealing then edits the tree (swapping rooms, flipping cuts, moving rooms, adding a passage) to satisfy the hard rules (code minimum sizes, every room enterable from the right place, daylight, entrance frontage) and the preferences (comfortable proportions, little passage area, staying close to the model's arrangement). The search starts from the model's arrangement, from the same arrangement with the hall moved to the front, and from a generic zoned layout; the best result wins. A family hall, a separate dining room and a sit-out are placed by the planner alone: every plan the model learnt from has exactly one living room and none of these, so they are added next to the rooms they belong with (the family hall behind the living room, the dining room on the kitchen's side, the sit-out in front of the main door) and the rules above keep them there.
+3. **Space planner** (`python/app/planner`). The solved arrangement is turned into a *slicing tree*: the building rectangle is cut in two by a wall, each half is cut again, and so on, with rooms as leaves. Every slicing tree fills the building exactly, and each cut is placed by area so rooms get their target sizes. On a plot, the rectangle is the plot itself and the part of it the house doesn't need (the plot less the plinth area and the parking) is shared out between *open leaves*, so the house - every leaf that isn't open - can take any shape made of rectangles; the search adds, moves and removes open leaves like rooms, and open ground has to reach the edge of the plot. Walls follow the rooms: a wall with a room on the other side is an inside wall, anything else is an outside wall. Simulated annealing then edits the tree (swapping rooms, flipping cuts, moving rooms, adding a passage) to satisfy the hard rules (code minimum sizes, every room enterable from the right place, daylight, entrance frontage) and the preferences (comfortable proportions, little passage area, staying close to the model's arrangement). The search starts from the model's arrangement, from the same arrangement with the hall moved to the front, and from a generic zoned layout; the best result wins. A family hall, a separate dining room and a sit-out are placed by the planner alone: every plan the model learnt from has exactly one living room and none of these, so they are added next to the rooms they belong with (the family hall behind the living room, the dining room on the kitchen's side, the sit-out in front of the main door) and the rules above keep them there.
 4. **Openings, drawings and cost**. Doors, windows, walls and the final checks are computed once (`planner/openings.py`, `planner/builder.py`) and drawn by the web viewer, the PNG renderer (`floor_generator/cad_render.py`) and the DXF exporter (`dxf/export.py`). The cost estimate (`cost/`) multiplies the built-up area by a per-square-foot rate.
+5. **Edits** (`planner/editor.py`). An edited plan comes back as rooms, parking, doors and windows. The same geometry code redraws the walls and clear sizes, works out the open ground the rooms leave on the plot, and runs the same checks, so an edited plan is held to the same rules as a generated one. Doors and windows are kept where they were put as far as the walls allow: one in a wall that got shorter slides along it, a door between two rooms that still meet moves onto the wall they now share, a door to outside with a new room built in front of it opens into that room, and any that no longer fit are taken out with a note saying so. Sent back unchanged, a generated plan is rebuilt exactly - the same walls, doors, windows and checks.
 
 ![Generation stages](dataset/generated_plans/demo_plan_stages.png)
 
@@ -87,6 +94,15 @@ The five failures are 5-bedroom programmes with many extra rooms (two store room
 | 5 | 14 / 16 | 3.9 s |
 
 The two failures are the largest programmes in the set - 5 bedrooms, 5 bathrooms, two store rooms and a separate dining room.
+
+**Plots, plinth areas and parking** - 24 briefs: 30×40, 30×50 and 40×60 ft plots; 2 or 3 bedrooms with 2 bathrooms, a balcony and a store room; the plinth area left to the planner or set to 65% of the plot; no parking or parking for one car:
+
+| | |
+| --- | --- |
+| Planned, passing every check | 22 / 22 |
+| Turned down before planning | 2 - a 3 BHK on 780 sq ft of plinth, where the rooms need at least 846 sq ft |
+| Plinth built vs asked | within 2.8% (mean 1.6%) |
+| Median time | 1.5 s |
 
 ## Architecture
 
@@ -147,6 +163,7 @@ For production, `npm run build` in `client/` and start the server with `npm star
 python python/generate_plan.py --bedrooms 3 --bathrooms 2 --balconies 2 --storages 1
 python python/generate_plan.py --bedrooms 2 --bathrooms 2 --plot 30x40ft --variant 1 --out dataset/generated_plans/2bhk
 python python/generate_plan.py --bedrooms 3 --halls 2 --separate-dining --sitout --storages 1
+python python/generate_plan.py --bedrooms 3 --bathrooms 2 --plot 30x50ft --plinth 1000sqft --parking 1
 ```
 
 This writes `<out>.png`, `<out>.dxf`, `<out>.json` and `<out>_stages.png`, and prints the room schedule, checks and cost.
@@ -158,22 +175,23 @@ Express server (`/api`, used by the web client):
 | Method | Path | |
 | --- | --- | --- |
 | GET | `/api/health` | server, database and generator status |
-| POST | `/api/plans/generate` | `{ bedrooms, bathrooms, halls?, balconies, storages, separateDining?, sitout?, plotWidth?, plotDepth?, variant?, quality? }` (plot in metres) |
+| POST | `/api/plans/generate` | `{ bedrooms, bathrooms, halls?, balconies, storages, separateDining?, sitout?, parking?, plotWidth?, plotDepth?, plinthArea?, variant?, quality? }` (plot in metres, plinth in m²) |
+| POST | `/api/plans/rebuild` | `{ plan, quality? }` - a plan edited by hand → `{ plan, notes }`, redrawn, checked and priced again |
 | POST | `/api/plans/export/png` \| `/api/plans/export/dxf` | `{ plan, title? }` → drawing file |
 | POST | `/api/plans/estimate` | `{ plan, quality }` → cost estimate |
 | POST | `/api/auth/register`, `/api/auth/login` | → `{ token, user }` |
 | GET | `/api/auth/me` | current user (Bearer token) |
 | GET / POST | `/api/plans` | list (with a thumbnail preview) / save plans (Bearer token) |
-| GET / PATCH / DELETE | `/api/plans/:id` | open / rename / delete a saved plan |
+| GET / PATCH / DELETE | `/api/plans/:id` | open / rename (`{ name }`) or replace with an edited version (`{ plan }`) / delete a saved plan |
 
-FastAPI generator (interactive docs at `http://localhost:8000/docs`): `POST /plans/generate`, `POST /plans/render.png`, `POST /plans/render.dxf`, `POST /cost/estimate`, `GET /cost/rates`, `GET /health`.
+FastAPI generator (interactive docs at `http://localhost:8000/docs`): `POST /plans/generate`, `POST /plans/rebuild`, `POST /plans/render.png`, `POST /plans/render.dxf`, `POST /cost/estimate`, `GET /cost/rates`, `GET /health`.
 
 ## Tests
 
 ```bash
-cd python && venv/Scripts/python -m pytest      # 49 tests: solver, planner checks, optional rooms, plots, cost, exports, API
-cd server && npm test                           # 13 tests against an in-memory MongoDB
-cd client && npm run lint && npm run build
+cd python && venv/Scripts/python -m pytest      # 74 tests: solver, planner checks, optional rooms, plots and plinth, editing, cost, exports, API
+cd server && npm test                           # 14 tests against an in-memory MongoDB
+cd client && npm test && npm run lint && npm run build   # 10 tests of the editor's geometry
 ```
 
 ## Training the model
@@ -199,6 +217,7 @@ Scripts are run from anywhere, e.g. `python python/app/training/26_train_geometr
 client/                  React web app (Vite, React Router, hand-written CSS)
   src/components/brief/  the brief: room counters, plot drawing, specification
   src/components/drawing/ plan drawing (SVG), stage diagrams, drawing geometry
+  src/components/editor/ plan editor: tools, edit geometry (editing.js), inspector, undo history
   src/components/sheet/  plan sheet, title block, schedule, compliance, estimate, process
   src/components/shell/  header, footer, whiteprint / blueprint switch
   src/pages/             home, planner, sign in / create account, register, saved plan, 404
@@ -210,7 +229,7 @@ python/
   app/
     ml/                  RoomGeometryV4 and prediction
     solver/              rule-based layout solver
-    planner/             space planner: slicing trees, search, openings, checks
+    planner/             space planner: slicing trees, search, openings, checks, edits (editor.py)
     cost/                cost estimator and rates.json
     floor_generator/     CAD-style PNG drawing and stages figure
     dxf/                 DXF export
@@ -225,8 +244,9 @@ dataset/                 ResPlan (download separately), example outputs, diagnos
 
 ## Limitations
 
-- Single-storey homes only; staircases, parking and setback rules are not modelled - a plot is treated as the buildable area.
-- Rooms are rectangles and the building footprint is a rectangle; the sit-out sits inside it, under the main roof.
+- Single-storey homes only; staircases and setback rules are not modelled - a plot is treated as the buildable area, and parking is open (no garage or porch roof).
+- Rooms are rectangles. The footprint can be any shape made of them, but the generator lays it out as a slicing plan (every wall line runs right across the part of the plan it divides); the editor has no such limit.
+- The editor works on a single floor and checks the plan after each change rather than stopping you making it: an edit that breaks a rule is allowed and redlined on the drawing.
 - The model has only seen plans with one living room, so the family hall, a separate dining room and the sit-out are positioned by the planner's rules rather than learnt.
 - The largest programmes (5 bedrooms with many extra rooms) occasionally miss a check; the failed check is clouded in red on the drawing and "Another layout" usually finds one that passes.
 - Cost rates are indicative 2026 averages (`python/app/cost/rates.json`); replace them with local quotes for real budgeting.
