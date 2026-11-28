@@ -30,6 +30,7 @@ EPS = 1e-6
 
 ENTRANCE_FRONTAGE = 1.7      # m of front wall the room behind the entrance needs
 PASSAGE_OPENING = 0.9        # m of shared wall for a passage to open into the hall
+PASSAGE_CLEAR = 1.0          # m between wall faces (NBC minimum for a corridor)
 WINDOW_WALL = 1.4            # m of outside wall a habitable room needs for a window
 FIDELITY_WEIGHT = 30.0
 
@@ -132,7 +133,7 @@ class Evaluator:
         if kind == "bathroom":
             if space.owner is not None:
                 others = [b for b in self.bedrooms if b != space.owner]
-                return ([(space.owner, 0)] + [(b, 25) for b in others]
+                return ([(space.owner, 0)] + [(b, 60) for b in others]
                         + [(c, 70) for c in corridors] + [(living, 90)])
             return [(c, 0) for c in corridors] + [(living, 10)]
         if kind == "storage":
@@ -285,6 +286,10 @@ class Evaluator:
             short = min(r[2] - r[0], r[3] - r[1])
             if short < self.corridor_width - EPS:
                 flag(HARD + 600 * (self.corridor_width - short), "passage squeezed")
+            clear = min(self.clear_size(r, "passage", edges))
+            if clear < PASSAGE_CLEAR - EPS:
+                # e.g. a passage running along an outside wall loses 230 mm to it
+                flag(HARD + 600 * (PASSAGE_CLEAR - clear), "passage narrower than 1.0 m")
             if c not in used and not any(
                 c2 in used and shared_length(r, rects[c2]) >= PASSAGE_OPENING for c2 in corridors if c2 != c
             ):

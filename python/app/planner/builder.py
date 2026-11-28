@@ -343,6 +343,9 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
         if r["carpet_area"] < s.spec.min_area - 1e-6 or short < s.spec.min_width - 1e-6:
             small.append(f"{s.label} is {r['clear_width']:.2f} x {r['clear_depth']:.2f} m "
                          f"(min {s.spec.min_area:g} m2, {s.spec.min_width:g} m wide)")
+    for r in rooms:
+        if r["type"] == "passage" and min(r["clear_width"], r["clear_depth"]) < 1.0 - 1e-6:
+            small.append(f"{r['label']} is {min(r['clear_width'], r['clear_depth']):.2f} m wide (min 1.0 m)")
     check("minimum_sizes", "Rooms meet minimum sizes (NBC 2016)", small,
           "All rooms meet the minimum area and width.")
 

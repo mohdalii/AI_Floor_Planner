@@ -35,10 +35,10 @@ def feet_inches(m):
     return f"{feet}'-{inches}\""
 
 
-def _fit_fontsize(text, box_w, box_h, pts_per_m, max_fs, min_fs, frac_w=0.86, height_frac=1.0):
+def _fit_fontsize(text, box_w, box_h, pts_per_m, max_fs, min_fs, frac_w=0.86, height_frac=1.0, char_w=0.62):
     if not text:
         return min_fs
-    fs_w = (box_w * frac_w * pts_per_m) / max(1, len(text)) / 0.58
+    fs_w = (box_w * frac_w * pts_per_m) / max(1, len(text)) / char_w
     fs_h = box_h * height_frac * pts_per_m
     return max(min_fs, min(max_fs, fs_w, fs_h))
 
@@ -453,7 +453,7 @@ def draw_labels(ax, plan, pts_per_m):
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         label = r["label"].upper()
         size = r["size_label"]
-        label_fs = _fit_fontsize(label, w, h, pts_per_m, 11, 4.5, height_frac=0.28)
+        label_fs = _fit_fontsize(label, w, h, pts_per_m, 11, 4.5, height_frac=0.28, char_w=0.7)
         size_fs = _fit_fontsize(size, w, h, pts_per_m, 8, 4.0, height_frac=0.16)
         show_size = r["type"] != "passage" and w > 0.9 and h > 0.9
         if show_size:
@@ -464,7 +464,7 @@ def draw_labels(ax, plan, pts_per_m):
                     fontsize=size_fs, color="#333333", zorder=8, bbox=halo)
         else:
             rot = 90 if h > w * 1.6 else 0
-            fs = _fit_fontsize(label, h if rot else w, w if rot else h, pts_per_m, 9, 4.0, height_frac=0.5)
+            fs = _fit_fontsize(label, h if rot else w, w if rot else h, pts_per_m, 9, 4.0, height_frac=0.5, char_w=0.7)
             ax.text(cx, cy, label, ha="center", va="center", fontsize=fs, rotation=rot,
                     fontweight="bold", zorder=8, bbox=halo)
 
