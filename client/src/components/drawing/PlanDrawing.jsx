@@ -218,6 +218,12 @@ export default function PlanDrawing({
   keynotes = [],
   activeKeynote = null,
   className = '',
+  // for the plan editor: the svg element, its pointer handlers, room around
+  // the plan to draw in, and a layer drawn on top ((Y) => svg in plan units)
+  svgRef = null,
+  svgProps = {},
+  margin = 0,
+  children = null,
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const full = mode === 'full'
@@ -245,6 +251,10 @@ export default function PlanDrawing({
     minY = Math.min(minY, -site.y - 0.3)
     maxY = Math.max(maxY, site.depth - site.y + 0.3)
   }
+  minX -= margin
+  maxX += margin
+  minY -= margin
+  maxY += margin
   for (const { at } of keynotes) {
     minX = Math.min(minX, at[0] - 0.45)
     maxX = Math.max(maxX, at[0] + 0.45)
@@ -263,10 +273,12 @@ export default function PlanDrawing({
 
   return (
     <svg
+      ref={svgRef}
       viewBox={`${minX} ${Y(maxY)} ${maxX - minX} ${maxY - minY}`}
       className={`plan plan--${mode}${animate ? ' plan--plot' : ''} ${className}`}
       role={interactive ? 'group' : 'img'}
       aria-label={label}
+      {...svgProps}
     >
       <defs>
         <pattern id={`${uid}-tile`} width="0.3" height="0.3" patternUnits="userSpaceOnUse">
@@ -318,7 +330,7 @@ export default function PlanDrawing({
           const box = { x: room.x, y: Y(room.y + room.depth), width: room.width, height: room.depth }
           const hatch = HATCH[room.type]
           return (
-            <g key={room.id} className={`room room--${room.type}${activeRoom === room.id ? ' is-active' : ''}`}>
+            <g key={room.id} className={`room room--${room.type}${activeRoom === room.id ? ' is-active' : ''}`} data-room={room.id}>
               <rect className="room__floor" {...box} />
               {hatch && <rect className="room__hatch" {...box} fill={`url(#${uid}-${hatch})`} />}
               {interactive && (
@@ -400,6 +412,8 @@ export default function PlanDrawing({
           })}
         </g>
       )}
+
+      {typeof children === 'function' ? children(Y) : children}
 
       {keynotes.map((note, i) => (
         <g key={note.n} transform={`translate(${note.at[0]} ${Y(note.at[1])})`}>

@@ -33,6 +33,15 @@
   }
 }
 
+/* while the plan is edited it gets the whole width */
+.planner.planner--editing {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.planner--editing .planner__brief {
+  display: none;
+}
+
 @media (max-width: 960px) {
   .planner {
     grid-template-columns: minmax(0, 1fr);

@@ -34,6 +34,7 @@ export default function TitleBlock({ plan, project, projectEditor, rev, client, 
       <div className="tb-row">
         <Cell label="Drawing">
           <span className="tb-value">Ground floor plan</span>
+          {plan.edited && <span className="tb-sub">Edited by hand</span>}
         </Cell>
         <Cell label="Rev" className="tb-cell--rev">
           <span className="tb-rev mono">{rev === null || rev === undefined ? '—' : revLetter(rev)}</span>

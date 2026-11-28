@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import BriefForm from '../components/brief/BriefForm'
 import { Note } from '../components/Feedback'
-import { Printer, Shuffle } from '../components/icons'
+import PlanEditor from '../components/editor/PlanEditor'
+import { Pencil, Printer, Shuffle } from '../components/icons'
 import Drafting from '../components/sheet/Drafting'
 import EmptySheet from '../components/sheet/EmptySheet'
 import PlanSheet from '../components/sheet/PlanSheet'
@@ -32,6 +33,7 @@ export default function PlannerPage() {
   const [saveName, setSaveName] = useState(null)
   const [saving, setSaving] = useState(false)
   const [downloading, setDownloading] = useState('')
+  const [editing, setEditing] = useState(false)
   const briefRef = useRef(null)
   const boardRef = useRef(null)
 
@@ -40,6 +42,9 @@ export default function PlannerPage() {
   }, [form, result])
 
   async function run(requirements, variant) {
+    if (result?.edited && !window.confirm('Drop the changes you made to this plan and draw a new one?')) {
+      return
+    }
     // bring the sheet into view so the drafting and the new plan are seen -
     // on a phone the sheet sits below the brief
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -62,7 +67,7 @@ export default function PlannerPage() {
   // Ctrl+Enter (Cmd+Enter) submits the brief from anywhere on the page, with
   // the same validation as the button
   const onShortcut = useEffectEvent((event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !busy) {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !busy && !editing) {
       event.preventDefault()
       briefRef.current?.requestSubmit()
     }
@@ -109,6 +114,22 @@ export default function PlannerPage() {
 
   const drafting = busy ? <Drafting label={`Drafting rev ${revLetter(busy.variant)}`} /> : null
 
+  function startEditing() {
+    setFresh(false)
+    setNotice(null)
+    setSaveName(null)
+    setEditing(true)
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => boardRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }))
+  }
+
+  function finishEditing(plan, changes) {
+    if (changes) {
+      setResult({ ...result, plan, edited: true })
+    }
+    setEditing(false)
+  }
+
   const actions = result && (saveName !== null ? (
     <form className="tb-save" onSubmit={save}>
       <label className="tb-label" htmlFor="plan-name">
@@ -132,6 +153,11 @@ export default function PlannerPage() {
         <Shuffle />
         Another layout
         <span className="tb-actions__hint">rev {revLetter(result.variant + 1)}</span>
+      </button>
+      <button type="button" className="btn" onClick={startEditing} disabled={Boolean(busy)}
+        title="Move walls, add rooms, doors and windows">
+        <Pencil />
+        Edit the plan
       </button>
       <div className="tb-actions__row">
         {FORMATS.map(([format, title]) => (
@@ -157,7 +183,7 @@ export default function PlannerPage() {
   ))
 
   return (
-    <div className="wrap planner">
+    <div className={`wrap planner${editing && result ? ' planner--editing' : ''}`}>
       <aside className="planner__brief no-print">
         <BriefForm ref={briefRef} value={form} onChange={setForm} onSubmit={() => run(form, 0)} busy={Boolean(busy)} />
       </aside>
@@ -177,7 +203,18 @@ export default function PlannerPage() {
           </div>
         )}
 
-        {result ? (
+        {editing && result ? (
+          <PlanEditor
+            plan={result.plan}
+            project={`${result.plan.title} residence`}
+            rev={result.variant}
+            client={user?.name}
+            date={result.at}
+            unit={result.form?.plotUnit === 'm' ? 'm' : 'ft'}
+            onDone={finishEditing}
+            onCancel={() => setEditing(false)}
+          />
+        ) : result ? (
           <PlanSheet
             key={`${result.variant}-${result.at || result.plan.metrics.score}`}
             plan={result.plan}

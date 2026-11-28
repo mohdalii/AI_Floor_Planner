@@ -83,6 +83,14 @@ const glyphs = {
       <path d="M7 12h10M14 9.5l3 2.5-3 2.5" />
     </>
   ),
+  other: (
+    <>
+      <rect x="4" y="3" width="16" height="18" />
+      <rect x="6.5" y="5.5" width="9" height="4.5" />
+      <circle cx="11" cy="13.8" r="1.8" />
+      <path d="M4 18h5" />
+    </>
+  ),
   plot: (
     <>
       <rect x="5" y="4" width="14" height="14" strokeDasharray="3 1.5 1 1.5" />
@@ -169,6 +177,87 @@ export function Shuffle(props) {
   return (
     <Icon {...props}>
       <path d="M2 4h3l6 8h3M2 12h3l1.6-2.1M9.4 6.1 11 4h3M12 2l2 2-2 2M12 10l2 2-2 2" />
+    </Icon>
+  )
+}
+
+// ---------- plan editor tools ----------
+
+export function PointerTool(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 2.5v10l2.8-2.6 2 4.2 1.9-.9-2-4.1h3.8z" strokeLinejoin="round" />
+    </Icon>
+  )
+}
+
+export function RoomTool(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 9.5v-7h11v11h-7" />
+      <path d="M4 11v4M2 13h4" />
+    </Icon>
+  )
+}
+
+export function DoorTool(props) {
+  return (
+    <Icon {...props}>
+      <path d="M1.5 13.5h3M13.5 13.5h1M4.5 13.5V3.5" />
+      <path d="M4.5 3.5a9 9 0 0 1 9 10" strokeDasharray="1.6 1.4" />
+    </Icon>
+  )
+}
+
+export function WindowTool(props) {
+  return (
+    <Icon {...props}>
+      <path d="M1.5 6.5h3v3h-3M14.5 6.5h-3v3h3" />
+      <rect x="4.5" y="6.5" width="7" height="3" />
+      <path d="M4.5 8h7" />
+    </Icon>
+  )
+}
+
+export function WallTool(props) {
+  return (
+    <Icon {...props}>
+      <path d="M1.5 6h4.5v4H1.5M14.5 6H10v4h4.5" />
+      <path d="M6 8h4" strokeDasharray="1.2 1.2" />
+    </Icon>
+  )
+}
+
+export function Undo(props) {
+  return (
+    <Icon {...props}>
+      <path d="M5.5 3 2.5 6l3 3" />
+      <path d="M2.5 6h7a4 4 0 0 1 0 8H7" />
+    </Icon>
+  )
+}
+
+export function Redo(props) {
+  return (
+    <Icon {...props}>
+      <path d="m10.5 3 3 3-3 3" />
+      <path d="M13.5 6h-7a4 4 0 0 0 0 8H9" />
+    </Icon>
+  )
+}
+
+export function Trash(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.8 6.5v5M9.2 6.5v5" />
+    </Icon>
+  )
+}
+
+export function Swap(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" />
     </Icon>
   )
 }

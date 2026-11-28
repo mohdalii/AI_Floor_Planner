@@ -33,8 +33,11 @@ function Readout({ room, labels }) {
 }
 
 // A generated plan as a drawing set: the plan sheet with its title block,
-// then the schedule, compliance, estimate and process sheets.
-export default function PlanSheet({ plan, project, projectEditor, rev, client, date, actions, animate = false, overlay = null }) {
+// then the schedule, compliance, estimate and process sheets. `editor` turns
+// the plan sheet into the plan editor: { toolbar, drawing (extra props for
+// the drawing), readout }.
+export default function PlanSheet({ plan, project, projectEditor, rev, client, date, actions, animate = false, overlay = null,
+  editor = null }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const [hovered, setHovered] = useState(null)
   const [tab, setTab] = useState('rooms')
@@ -73,14 +76,15 @@ export default function PlanSheet({ plan, project, projectEditor, rev, client, d
 
   return (
     <div className="plan-set">
-      <article className="sheet plan-sheet" aria-label={`${project}, ground floor plan`}>
+      <article className={`sheet plan-sheet${editor ? ' plan-sheet--editing' : ''}`} aria-label={`${project}, ground floor plan`}>
         <Zones />
         <div className="plan-sheet__grid">
           <div className="plan-sheet__drawing">
-            <PlanDrawing plan={plan} animate={animate} activeRoom={hovered} onRoomHover={setHovered} redlines={redlines}
-              activeRedline={activeCheck} className="plan-sheet__plan" />
-            <p className="readout mono" aria-live="polite">
-              <Readout room={room} labels={labels} />
+            {editor?.toolbar}
+            <PlanDrawing plan={plan} animate={animate} activeRoom={hovered} onRoomHover={editor ? undefined : setHovered}
+              redlines={redlines} activeRedline={activeCheck} className="plan-sheet__plan" {...editor?.drawing} />
+            <p className="readout mono" aria-live={editor ? 'off' : 'polite'}>
+              {editor ? editor.readout : <Readout room={room} labels={labels} />}
             </p>
             {overlay}
           </div>

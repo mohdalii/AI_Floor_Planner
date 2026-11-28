@@ -1,24 +1,32 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Note, PageLoader } from '../components/Feedback'
+import PlanEditor from '../components/editor/PlanEditor'
 import { ArrowLeft, Pencil, Printer } from '../components/icons'
 import PlanSheet from '../components/sheet/PlanSheet'
 import useAuth from '../hooks/useAuth'
 import { errorMessage } from '../services/api'
-import { deletePlan, exportPlan, getPlan, renamePlan } from '../services/plans'
+import { deletePlan, exportPlan, getPlan, renamePlan, updatePlan } from '../services/plans'
 import { downloadBlob, downloadJSON, slug } from '../utils/format'
-import { DEFAULT_REQUIREMENTS } from '../utils/requirements'
+import { DEFAULT_REQUIREMENTS, SQFT_PER_M2 } from '../utils/requirements'
 import { writeSession } from '../utils/session'
 import './pages.css'
 
 // saved requirements -> the planner's form
 function toForm(requirements = {}) {
   const form = { ...DEFAULT_REQUIREMENTS }
-  for (const key of ['bedrooms', 'bathrooms', 'halls', 'balconies', 'storages', 'separateDining', 'sitout', 'quality']) {
+  for (const key of ['bedrooms', 'bathrooms', 'halls', 'balconies', 'storages', 'separateDining', 'sitout', 'parking', 'quality']) {
     if (requirements[key] !== undefined && requirements[key] !== null) form[key] = requirements[key]
   }
   if (requirements.plotWidth && requirements.plotDepth) {
     Object.assign(form, { usePlot: true, plotWidth: requirements.plotWidth, plotDepth: requirements.plotDepth, plotUnit: requirements.plotUnit || 'm' })
+    if (requirements.plinthArea) {
+      // the brief gives the plinth in the plot's unit
+      const plinth = form.plotUnit === 'ft' ? requirements.plinthArea * SQFT_PER_M2 : requirements.plinthArea
+      form.plinth = String(Math.round(plinth * 10) / 10)
+    }
+  } else {
+    form.usePlot = false
   }
   return form
 }
@@ -30,6 +38,8 @@ export default function PlanDetailPage() {
   const [loaded, setLoaded] = useState(null) // { id, saved } or { id, error }
   const [error, setError] = useState('')
   const [editing, setEditing] = useState(null)
+  const [drawing, setDrawing] = useState(false) // the plan editor is open
+  const [saving, setSaving] = useState(false)
   const [downloading, setDownloading] = useState('')
 
   useEffect(() => {
@@ -102,8 +112,26 @@ export default function PlanDetailPage() {
   // carry the brief and this plan over to the planner
   function reopen() {
     const form = toForm(saved.requirements)
-    writeSession({ form, result: { plan: saved.plan, form, variant: variant ?? 0, at: saved.createdAt } })
+    writeSession({ form, result: { plan: saved.plan, form, variant: variant ?? 0, at: saved.createdAt, edited: Boolean(saved.plan.edited) } })
     navigate('/planner')
+  }
+
+  async function saveEdits(plan, changes) {
+    if (!changes) {
+      setDrawing(false)
+      return
+    }
+    setSaving(true)
+    setError('')
+    try {
+      const updated = await updatePlan(saved.id, plan)
+      setLoaded({ id, saved: { ...saved, plan, summary: updated.summary, updatedAt: updated.updatedAt } })
+      setDrawing(false)
+    } catch (err) {
+      setError(errorMessage(err, 'The changes could not be saved.'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const projectEditor =
@@ -134,6 +162,10 @@ export default function PlanDetailPage() {
     <>
       <button type="button" className="btn btn--ink" onClick={reopen} title="Open the brief and this plan in the planner">
         Reopen in the planner
+      </button>
+      <button type="button" className="btn" onClick={() => setDrawing(true)} title="Move walls, add rooms, doors and windows">
+        <Pencil />
+        Edit the drawing
       </button>
       <div className="tb-actions__row">
         {['png', 'dxf', 'json'].map((format) => (
@@ -167,8 +199,14 @@ export default function PlanDetailPage() {
           <Note onClose={() => setError('')}>{error}</Note>
         </div>
       )}
-      <PlanSheet plan={saved.plan} project={saved.name} projectEditor={projectEditor} rev={variant} client={user?.name}
-        date={saved.createdAt} actions={actions} animate />
+      {drawing ? (
+        <PlanEditor plan={saved.plan} project={saved.name} rev={variant} client={user?.name} date={saved.createdAt}
+          unit={saved.requirements?.plotUnit === 'm' ? 'm' : 'ft'} doneLabel="Save changes" saving={saving} onDone={saveEdits}
+          onCancel={() => setDrawing(false)} />
+      ) : (
+        <PlanSheet plan={saved.plan} project={saved.name} projectEditor={projectEditor} rev={variant} client={user?.name}
+          date={saved.createdAt} actions={actions} animate />
+      )}
     </div>
   )
 }

@@ -109,11 +109,19 @@ export function chainBreaks(rooms, side, width, depth, tolerance = 0.02) {
 }
 
 // Where you walk in from the road: the steps through the sit-out's railing,
-// or the main door when there is no sit-out - an opening in the front wall.
+// or the main door when there is no sit-out - not a side door added in the
+// plan editor, even one in the front wall.
 export function entryDoor(plan) {
   const doors = plan.doors || []
-  const front = doors.find((door) => door.from === 'outside' && door.orientation === 'h' && Math.abs(door.position) < 1e-6)
-  return front || doors.find((door) => door.type === 'entrance')
+  const types = Object.fromEntries((plan.rooms || []).map((room) => [room.id, room.type]))
+  const outside = doors.filter((door) => door.from === 'outside')
+  return (
+    outside.find((door) => types[door.room] === 'sitout') ||
+    outside.find((door) => door.type === 'entrance') ||
+    doors.find((door) => door.type === 'entrance') ||
+    outside.find((door) => door.orientation === 'h' && Math.abs(door.position) < 1e-6) ||
+    null
+  )
 }
 
 // Failed checks as numbered revisions. A check that concerns most of the
