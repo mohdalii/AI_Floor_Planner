@@ -1,0 +1,109 @@
+from collections import Counter
+
+import pytest
+
+from app.pipeline import generate_plan
+from app.planner.builder import PlanError
+from app.planner.standards import SPECS
+
+from .conftest import THREE_BHK
+
+FT = 0.3048
+
+PROGRAMMES = [
+    {"bedrooms": 1, "bathrooms": 1, "balconies": 1},
+    {"bedrooms": 2, "bathrooms": 2, "balconies": 1, "storages": 1},
+    {"bedrooms": 3, "bathrooms": 3, "balconies": 2},
+    {"bedrooms": 4, "bathrooms": 3, "balconies": 2, "storages": 1},
+]
+
+
+@pytest.mark.parametrize("requirements", PROGRAMMES, ids=lambda r: f"{r['bedrooms']}bhk")
+def test_plans_pass_every_check(requirements):
+    plan = generate_plan(requirements)
+    failed = [f"{c['label']}: {c['detail']}" for c in plan["checks"] if not c["passed"]]
+    assert not failed
+
+
+def test_rooms_match_the_request(plan_3bhk):
+    counts = Counter(r["type"] for r in plan_3bhk["rooms"])
+    assert counts["bedroom"] == 3
+    assert counts["bathroom"] == 2
+    assert counts["balcony"] == 2
+    assert counts["storage"] == 1
+    assert counts["kitchen"] == 1
+    assert counts["living"] == 1
+
+
+def test_rooms_tile_the_building(plan_3bhk):
+    rooms = plan_3bhk["rooms"]
+    building = plan_3bhk["building"]
+    assert sum(r["area"] for r in rooms) == pytest.approx(building["width"] * building["depth"])
+    for i, a in enumerate(rooms):
+        assert a["x"] >= -1e-9 and a["x"] + a["width"] <= building["width"] + 1e-9
+        assert a["y"] >= -1e-9 and a["y"] + a["depth"] <= building["depth"] + 1e-9
+        for b in rooms[i + 1:]:
+            overlap_x = min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"])
+            overlap_y = min(a["y"] + a["depth"], b["y"] + b["depth"]) - max(a["y"], b["y"])
+            assert overlap_x <= 1e-6 or overlap_y <= 1e-6, f"{a['id']} overlaps {b['id']}"
+
+
+def test_rooms_meet_code_minimums(plan_3bhk):
+    for room in plan_3bhk["rooms"]:
+        if room["type"] == "passage":
+            assert min(room["clear_width"], room["clear_depth"]) >= 1.0 - 1e-6
+            continue
+        spec = SPECS["master"] if room["master"] else SPECS[room["type"]]
+        assert room["carpet_area"] >= spec.min_area - 1e-6, room["id"]
+        assert min(room["clear_width"], room["clear_depth"]) >= spec.min_width - 1e-6, room["id"]
+
+
+def test_every_room_has_a_door_and_the_entrance_is_at_the_front(plan_3bhk):
+    entered = {d["room"] for d in plan_3bhk["doors"]}
+    for room in plan_3bhk["rooms"]:
+        assert room["id"] in entered, f"{room['id']} has no door"
+    entrance = [d for d in plan_3bhk["doors"] if d["type"] == "entrance"]
+    assert len(entrance) == 1
+    assert entrance[0]["orientation"] == "h" and entrance[0]["position"] == 0.0
+
+
+def test_generation_is_deterministic():
+    assert generate_plan(THREE_BHK) == generate_plan(THREE_BHK)
+
+
+def test_variants_give_different_layouts():
+    def layout(plan):
+        return sorted((r["type"], round(r["x"], 2), round(r["y"], 2)) for r in plan["rooms"])
+    assert layout(generate_plan(THREE_BHK, variant=0)) != layout(generate_plan(THREE_BHK, variant=1))
+
+
+def test_plot_size_is_used():
+    plot = (30 * FT, 40 * FT)
+    plan = generate_plan({"bedrooms": 2, "bathrooms": 2, "balconies": 1}, plot=plot)
+    assert plan["building"]["width"] == pytest.approx(plot[0])
+    assert plan["building"]["depth"] == pytest.approx(plot[1])
+    assert plan["metrics"]["plot_coverage"] == pytest.approx(1.0)
+
+
+def test_large_plot_leaves_open_space():
+    plan = generate_plan({"bedrooms": 1, "bathrooms": 1}, plot=(50 * FT, 80 * FT))
+    site = plan["site"]
+    assert plan["metrics"]["plot_coverage"] < 0.5
+    assert site["x"] > 0 and site["y"] > 0
+    assert site["x"] + plan["building"]["width"] <= site["width"] + 1e-9
+
+
+def test_small_plot_is_rejected():
+    with pytest.raises(PlanError, match="too small"):
+        generate_plan({"bedrooms": 4, "bathrooms": 3}, plot=(6.0, 8.0))
+
+
+@pytest.mark.parametrize("requirements", [
+    {"bedrooms": 0, "bathrooms": 1},
+    {"bedrooms": 6, "bathrooms": 2},
+    {"bedrooms": 1, "bathrooms": 3},
+    {"bedrooms": 2, "bathrooms": 1, "balconies": 4},
+])
+def test_invalid_requirements_are_rejected(requirements):
+    with pytest.raises(PlanError):
+        generate_plan(requirements)
