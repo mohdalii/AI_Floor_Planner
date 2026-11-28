@@ -210,6 +210,18 @@
   color: var(--ink-2);
 }
 
+.segmented--option {
+  grid-auto-columns: minmax(0, 1fr);
+  width: 128px;
+}
+
+.segmented--option button {
+  min-height: 34px;
+  padding: 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
 .segmented--unit {
   height: 40px;
   grid-auto-columns: 36px;

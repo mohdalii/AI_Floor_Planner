@@ -14,7 +14,7 @@ import './pages.css'
 // saved requirements -> the planner's form
 function toForm(requirements = {}) {
   const form = { ...DEFAULT_REQUIREMENTS }
-  for (const key of ['bedrooms', 'bathrooms', 'balconies', 'storages', 'quality']) {
+  for (const key of ['bedrooms', 'bathrooms', 'halls', 'balconies', 'storages', 'separateDining', 'sitout', 'quality']) {
     if (requirements[key] !== undefined && requirements[key] !== null) form[key] = requirements[key]
   }
   if (requirements.plotWidth && requirements.plotDepth) {

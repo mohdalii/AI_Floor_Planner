@@ -108,6 +108,14 @@ export function chainBreaks(rooms, side, width, depth, tolerance = 0.02) {
   return breaks
 }
 
+// Where you walk in from the road: the steps through the sit-out's railing,
+// or the main door when there is no sit-out - an opening in the front wall.
+export function entryDoor(plan) {
+  const doors = plan.doors || []
+  const front = doors.find((door) => door.from === 'outside' && door.orientation === 'h' && Math.abs(door.position) < 1e-6)
+  return front || doors.find((door) => door.type === 'entrance')
+}
+
 // Failed checks as numbered revisions. A check that concerns most of the
 // plan (or names no rooms) is clouded around the whole building.
 export function redlinesFor(plan) {

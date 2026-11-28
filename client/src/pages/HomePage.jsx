@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import samplePlan from '../assets/sample-plan.json'
 import PlanDrawing from '../components/drawing/PlanDrawing'
 import StageDiagram from '../components/drawing/StageDiagram'
-import { keynoteSpot, processStages } from '../components/drawing/geometry'
+import { entryDoor, keynoteSpot, processStages } from '../components/drawing/geometry'
 import { ArrowRight, RoomGlyph } from '../components/icons'
 import { formatSqft } from '../utils/format'
 import './pages.css'
@@ -24,16 +24,22 @@ function buildKeynotes(plan) {
     return null
   }
 
-  const entrance = plan.doors.find((door) => door.type === 'entrance')
+  const entrance = entryDoor(plan)
   const living = plan.rooms.find((room) => room.type === 'living')
+  const sitout = plan.rooms.find((room) => room.type === 'sitout')
   if (entrance && living) {
-    add(living, [(entrance.start + entrance.end) / 2 - 0.7, -0.62], 'Entrance on the road side, straight into the living / dining hall.')
+    add(sitout || living, [(entrance.start + entrance.end) / 2 - 0.7, -0.62],
+      sitout
+        ? 'Sit-out on the road side; the main door opens from it into the living / dining hall.'
+        : 'Entrance on the road side, straight into the living / dining hall.')
   }
+  const stores = plan.rooms.filter((room) => room.type === 'storage')
   const notesFor = [
     [(room) => room.master, 'Master bedroom with its own bath. Every bedroom opens off the hall or a passage, never through another room.'],
     [(room) => room.type === 'kitchen', 'Kitchen beside the dining area and opening onto it.'],
     [(room) => room.type === 'bathroom' && !room.attached_to, 'A common bath off the hall for guests; attached baths stay inside their bedroom.'],
     [(room) => room.type === 'balcony', 'Balconies sit on outside walls, behind a railing (the double line).'],
+    [(room) => room.type === 'storage' && stores.length === 1, 'The only store room opens off the kitchen.'],
   ]
   for (const [test, text] of notesFor) {
     const found = pick(test)
@@ -47,7 +53,7 @@ const KEYNOTES = buildKeynotes(samplePlan)
 const FIGURES = [
   ['17,000', 'real plans the model learnt from'],
   ['463k', 'parameters in the transformer'],
-  ['9', 'checks run on every plan'],
+  ['9–12', 'checks run on every plan'],
   ['1–3 s', 'to draw a plan'],
 ]
 
@@ -77,17 +83,20 @@ const DELIVERABLES = [
   ['A-101', 'Floor plan', 'SVG · PNG', 'Walls, doors, windows and dimensions in feet and inches - in the browser, or as a CAD-style PNG with furniture.'],
   ['A-102', 'CAD drawing', 'DXF', 'Layered DXF (walls, doors, glazing, railings, dimensions) that opens in AutoCAD.'],
   ['A-201', 'Room schedule', 'm² · sq ft', 'Clear size, carpet area and the room each door opens from, for every room.'],
-  ['A-301', 'Compliance', '9 checks', 'NBC 2016 minimum sizes, access, privacy, daylight and entrance - anything that fails is clouded in red.'],
+  ['A-301', 'Compliance', '9–12 checks', 'NBC 2016 minimum sizes, access, privacy, daylight and entrance - anything that fails is clouded in red.'],
   ['A-401', 'Estimate', '₹', 'Basic, standard and premium construction costs, the share of each trade, and cement and steel quantities.'],
   ['A-501', 'Process', '3 stages', 'The model’s guess, the solver’s fix and the final plan, so you can see what each stage did.'],
 ]
 
+const SAMPLE_REQ = samplePlan.requirements || {}
 const BRIEF = [
-  ['bedroom', `${samplePlan.requirements?.bedrooms ?? 3} bedrooms`],
-  ['bathroom', `${samplePlan.requirements?.bathrooms ?? 2} bathrooms`],
-  ['balcony', `${samplePlan.requirements?.balconies ?? 2} balconies`],
-  ['storage', `${samplePlan.requirements?.storages ?? 1} store room`],
-  ['living', 'Living / dining'],
+  ['bedroom', `${SAMPLE_REQ.bedrooms ?? 3} bedrooms`],
+  ['bathroom', `${SAMPLE_REQ.bathrooms ?? 2} bathrooms`],
+  ['balcony', `${SAMPLE_REQ.balconies ?? 2} balconies`],
+  ['storage', `${SAMPLE_REQ.storages ?? 1} store room`],
+  ['living', SAMPLE_REQ.halls > 1 ? 'Living room + family hall' : SAMPLE_REQ.separate_dining ? 'Living room' : 'Living / dining'],
+  ...(SAMPLE_REQ.separate_dining ? [['dining', 'Dining room']] : []),
+  ...(SAMPLE_REQ.sitout ? [['sitout', 'Sit-out at the entrance']] : []),
   ['kitchen', 'Kitchen'],
 ]
 

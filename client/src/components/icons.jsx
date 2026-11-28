@@ -45,6 +45,31 @@ const glyphs = {
       <path d="M3 16h18" strokeDasharray="2 2" />
     </>
   ),
+  dining: (
+    <>
+      <rect x="6" y="8" width="12" height="8" />
+      <rect x="7.5" y="4" width="3" height="2.6" />
+      <rect x="13.5" y="4" width="3" height="2.6" />
+      <rect x="7.5" y="17.4" width="3" height="2.6" />
+      <rect x="13.5" y="17.4" width="3" height="2.6" />
+    </>
+  ),
+  family: (
+    <>
+      <path d="M4 5h3.5v11.5H20V20H4z" />
+      <rect x="10.5" y="8" width="5" height="4.5" />
+      <path d="M13 3.5h7" strokeWidth="1.8" />
+    </>
+  ),
+  sitout: (
+    <>
+      <path d="M3 16V4h18v12M3 16h6M15 16h6" />
+      <rect x="5.5" y="7" width="4" height="4" />
+      <rect x="14.5" y="7" width="4" height="4" />
+      <circle cx="12" cy="9" r="1.5" />
+      <path d="M9 17.8h6M9 19.8h6" />
+    </>
+  ),
   passage: (
     <>
       <path d="M3 7h18M3 17h18" />

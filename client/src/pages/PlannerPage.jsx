@@ -22,7 +22,8 @@ const FORMATS = [
 
 export default function PlannerPage() {
   const { user } = useAuth()
-  const [form, setForm] = useState(() => readSession().form || DEFAULT_REQUIREMENTS)
+  // older sessions may lack newer fields, so fill them from the defaults
+  const [form, setForm] = useState(() => ({ ...DEFAULT_REQUIREMENTS, ...readSession().form }))
   const [result, setResult] = useState(() => readSession().result || null)
   const [busy, setBusy] = useState(null) // { variant } while a plan is generated
   const [fresh, setFresh] = useState(false) // plot the next drawing in

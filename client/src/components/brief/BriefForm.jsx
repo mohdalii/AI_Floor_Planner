@@ -1,5 +1,5 @@
 import { ArrowRight, RoomGlyph } from '../icons'
-import { FIXED_ROOMS, PLOT_PRESETS, QUALITIES, ROOM_FIELDS, maxBathrooms } from '../../utils/requirements'
+import { FIXED_ROOMS, OPTION_FIELDS, PLOT_PRESETS, QUALITIES, ROOM_FIELDS, countSpaces, maxBathrooms } from '../../utils/requirements'
 import Counter from './Counter'
 import PlotDiagram from './PlotDiagram'
 import './brief.css'
@@ -19,7 +19,7 @@ function PresetShape({ w, d }) {
 export default function BriefForm({ value, onChange, onSubmit, busy, ref }) {
   const update = (changes) => onChange({ ...value, ...changes })
   const bathLimit = maxBathrooms(value.bedrooms)
-  const spaces = 2 + value.bedrooms + value.bathrooms + value.balconies + value.storages
+  const spaces = countSpaces(value)
 
   const setCount = (key, n) => {
     if (key === 'bedrooms') {
@@ -70,12 +70,31 @@ export default function BriefForm({ value, onChange, onSubmit, busy, ref }) {
                 <RoomGlyph type={field.type} className="room-row__glyph" size={30} />
                 <div>
                   <span className="room-row__label">{field.label}</span>
-                  <span className="room-row__hint">{capped ? 'At most one more than bedrooms' : field.hint}</span>
+                  <span className="room-row__hint">{capped ? 'At most one more than bedrooms' : field.hint(value)}</span>
                 </div>
                 <Counter value={value[field.key]} min={field.min} max={max} label={field.label} onChange={(n) => setCount(field.key, n)} />
               </li>
             )
           })}
+          {OPTION_FIELDS.map((field) => (
+            <li key={field.key} className="room-row">
+              <RoomGlyph type={field.type} className="room-row__glyph" size={30} />
+              <div>
+                <span className="room-row__label" id={`option-${field.key}`}>
+                  {field.label}
+                </span>
+                <span className="room-row__hint">{field.hint(value)}</span>
+              </div>
+              <div className="segmented segmented--option" role="radiogroup" aria-labelledby={`option-${field.key}`}>
+                {field.choices.map(([choice, label]) => (
+                  <button key={label} type="button" role="radio" aria-checked={Boolean(value[field.key]) === choice}
+                    onClick={() => update({ [field.key]: choice })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
           {FIXED_ROOMS.map((room) => (
             <li key={room.type} className="room-row room-row--fixed">
               <RoomGlyph type={room.type} className="room-row__glyph" size={30} />

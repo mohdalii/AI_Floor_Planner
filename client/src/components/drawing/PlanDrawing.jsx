@@ -1,10 +1,10 @@
 import { useId } from 'react'
 import { feetInches, formatArea } from '../../utils/format'
-import { chainBreaks, cloudPath, labelLayout } from './geometry'
+import { chainBreaks, cloudPath, entryDoor, labelLayout } from './geometry'
 import './drawing.css'
 
 // floor finishes drawn as hatches, the way presentation drawings do
-const HATCH = { bathroom: 'tile', kitchen: 'tile-lg', balcony: 'deck', storage: 'dots' }
+const HATCH = { bathroom: 'tile', kitchen: 'tile-lg', balcony: 'deck', storage: 'dots', sitout: 'paving' }
 
 function Door({ door, Y }) {
   const [hx, hy] = door.hinge
@@ -194,7 +194,7 @@ export default function PlanDrawing({
   const doors = (plan.doors || []).filter((door) => door.type !== 'opening')
   const windows = plan.windows || []
   const site = plan.site && (plan.site.x > 0.01 || plan.site.y > 0.01) ? plan.site : null
-  const entrance = doors.find((door) => door.type === 'entrance')
+  const entrance = entryDoor(plan)
   const interactive = Boolean(onRoomHover)
   const Y = (y) => D - y
   const front = site ? -site.y : 0
@@ -243,6 +243,9 @@ export default function PlanDrawing({
         </pattern>
         <pattern id={`${uid}-deck`} width="0.16" height="0.16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <path className="hatch-line" d="M 0 0 V 0.16" />
+        </pattern>
+        <pattern id={`${uid}-paving`} width="0.6" height="0.3" patternUnits="userSpaceOnUse">
+          <path className="hatch-line" d="M 0 0.3 H 0.6 M 0 0.15 H 0.6 M 0.15 0 V 0.15 M 0.45 0.15 V 0.3" />
         </pattern>
         <pattern id={`${uid}-dots`} width="0.22" height="0.22" patternUnits="userSpaceOnUse">
           <circle className="hatch-dot" cx="0.11" cy="0.11" r="0.018" />
