@@ -7,7 +7,7 @@ const MAX_H = 104
 const BASE = 128 // y of the plot's road edge
 
 // The plot drawn to scale with its road side at the bottom.
-export default function PlotDiagram({ width, depth, unit }) {
+export default function PlotDiagram({ width, depth, unit, plinth = null }) {
   const valid = width > 0 && depth > 0 && Number.isFinite(width) && Number.isFinite(depth)
   const s = valid ? Math.min(MAX_W / width, MAX_H / depth) : 1
   const w = valid ? width * s : 120
@@ -41,6 +41,12 @@ export default function PlotDiagram({ width, depth, unit }) {
             textAnchor={w >= 104 ? 'middle' : 'end'}>
             {m2.toFixed(1)} m²
           </text>
+          {plinth > 0 && plinth < width * depth && (
+            <text className="plot-diagram__small" x={w >= 104 ? x + w / 2 : x - 12} y={y + h / 2 + 25}
+              textAnchor={w >= 104 ? 'middle' : 'end'}>
+              {Math.round((plinth / (width * depth)) * 100)}% built
+            </text>
+          )}
 
           <g className="plot-diagram__dim">
             <line x1={x} x2={x + w} y1={y - 10} y2={y - 10} />

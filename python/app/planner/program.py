@@ -8,14 +8,15 @@ up on the bottom edge - the planner always puts the entrance on the
 front (road) side of the building.
 
 Rooms the model was never trained on - a separate dining room, a second
-(family) hall and a sit-out - are added here with the position they
-should have relative to the rooms the model did place.
+(family) hall, a sit-out and the car parking - are added here with the
+position they should have relative to the rooms the model did place.
 """
 
 from dataclasses import dataclass
 
 from .standards import (
-    KITCHEN_STORE_TARGET, SPECS, RoomSpec, dining_target, family_target, living_target, sitout_target,
+    KITCHEN_STORE_TARGET, SPECS, RoomSpec, dining_target, family_target, living_target, parking_spec,
+    sitout_target,
 )
 
 TYPE_NAMES = {0: "bedroom", 1: "bathroom", 2: "kitchen", 3: "living",
@@ -26,7 +27,7 @@ TYPE_NAMES = {0: "bedroom", 1: "bathroom", 2: "kitchen", 3: "living",
 class Space:
     idx: int
     kind: str                 # living, bedroom, kitchen, bathroom, balcony, storage,
-                              # dining, family (second hall), sitout
+                              # dining, family (second hall), sitout, parking
     name: str                 # unique id, e.g. "bedroom_2"
     label: str                # drawing label
     spec: RoomSpec
@@ -36,6 +37,7 @@ class Space:
     model_index: int = -1     # -1 for rooms the model does not place
     master: bool = False
     kitchen_store: bool = False  # the only store room, opening off the kitchen
+    cars: int = 0                # parking: how many cars
 
 
 def _front_side(door, bbox):
@@ -210,4 +212,10 @@ def _optional_rooms(spaces, options, n_bed):
         add("family", "Family Hall", family_target(n_bed), (lx, min(ly + 0.3, 0.95)), living.idx)
     if options.get("sitout"):
         add("sitout", "Sit-out", sitout_target(n_bed), (lx, 0.0))
+    cars = int(options.get("parking") or 0)
+    if cars:
+        spec = parking_spec(cars)
+        extra.append(Space(idx=len(spaces) + len(extra), kind="parking", name="parking_1",
+                           label=f"Car Parking ({cars} car{'s' if cars > 1 else ''})", spec=spec,
+                           target=spec.target, model_center=(0.1 if lx > 0.5 else 0.9, 0.1), cars=cars))
     return extra

@@ -14,6 +14,11 @@ them always beats one that doesn't:
   - balconies are on the outside, the entrance (or the sit-out in front
     of it) has frontage on the road side and every passage connects to
     a hall
+  - on a plot with room to spare, the parts left open reach the plot's
+    edge, and the car parking is on the road, deep enough for a car
+
+"Outside" is the plot boundary or an open part of the plot: a room
+beside the front yard can have its entrance and windows there.
 
 Preferences then decide between valid plans: comfortable widths and
 proportions, attached baths next to their own bedroom, little passage
@@ -22,7 +27,7 @@ area and staying close to the arrangement the model predicted.
 
 import math
 
-from .slicing import CORRIDOR, is_corridor, layout
+from .slicing import CORRIDOR, is_corridor, is_open, layout, leaves
 from .standards import (
     CORRIDOR_WIDTH, DOOR_CORNER_CLEARANCE, DOOR_WIDTH, EXTERIOR_WALL, INTERIOR_WALL, RAILING,
 )
@@ -35,6 +40,8 @@ PASSAGE_OPENING = 0.9        # m of shared wall for a passage to open into the h
 PASSAGE_CLEAR = 1.0          # m between wall faces (NBC minimum for a corridor)
 WINDOW_WALL = 1.4            # m of outside wall a habitable room needs for a window
 FIDELITY_WEIGHT = 30.0
+CAR_BAY = (2.75, 5.0)        # m, one car (NBC equivalent car space): frontage x depth
+OPEN_MIN_WIDTH = 1.0         # m, narrower open strips are of little use
 
 
 def door_need(kind):
@@ -58,12 +65,20 @@ def gap(a, b):
     return math.hypot(dx, dy)
 
 
+def below_shared(r, o):
+    """Length of r's bottom edge that o sits right in front of."""
+    if abs(o[3] - r[1]) < EPS:
+        return max(min(r[2], o[2]) - max(r[0], o[0]), 0.0)
+    return 0.0
+
+
 class Evaluator:
-    def __init__(self, spaces, width, depth, corridor_width=CORRIDOR_WIDTH):
+    def __init__(self, spaces, width, depth, corridor_width=CORRIDOR_WIDTH, open_area=0.0):
         self.spaces = spaces
         self.width = width
         self.depth = depth
         self.corridor_width = corridor_width
+        self.open_area = open_area   # m2 of the plot left open, shared by the open leaves
         self.targets = {s.idx: s.target for s in spaces}
         self.kind_of = {s.idx: s.kind for s in spaces}
 
@@ -74,6 +89,8 @@ class Evaluator:
         self.dining = first("dining")
         self.family = first("family")
         self.sitout = first("sitout")
+        self.parking = first("parking")
+        self.cars = next((s.cars for s in spaces if s.kind == "parking"), 0)
         self.bedrooms = [s.idx for s in spaces if s.kind == "bedroom"]
         self.balconies = [s.idx for s in spaces if s.kind == "balcony"]
         # open-air spaces: railings on the outside, outside-grade walls to the house
@@ -84,7 +101,13 @@ class Evaluator:
         self._cache = {}
 
     def rects(self, tree):
-        return layout(tree, self.width, self.depth, self.targets, self.corridor_width)
+        targets = self.targets
+        opens = [leaf for leaf in leaves(tree) if is_open(leaf)]
+        if opens:
+            targets = dict(targets)
+            for leaf in opens:
+                targets[leaf] = self.open_area / len(opens)
+        return layout(tree, self.width, self.depth, targets, self.corridor_width)
 
     def score(self, tree):
         cached = self._cache.get(tree)
@@ -104,6 +127,25 @@ class Evaluator:
     def front_length(self, r):
         return (r[2] - r[0]) if r[1] < EPS else 0.0
 
+    def outside_length(self, r, outdoor):
+        """Wall that faces outside: on the plot boundary or onto open ground."""
+        return self.exterior_length(r) + sum(shared_length(r, o) for o in outdoor)
+
+    def frontage(self, r, front_outdoor):
+        """Front wall reachable from the road: on the plot's road edge, or
+        onto open ground that reaches it."""
+        return self.front_length(r) + sum(below_shared(r, o) for o in front_outdoor)
+
+    @staticmethod
+    def edge_index(rect_list):
+        """Edges of some rectangles indexed by wall line."""
+        edges = {}
+        for x0, y0, x1, y1 in rect_list:
+            for key, span in ((("v", round(x0, 6)), (y0, y1)), (("v", round(x1, 6)), (y0, y1)),
+                              (("h", round(y0, 6)), (x0, x1)), (("h", round(y1, 6)), (x0, x1))):
+                edges.setdefault(key, []).append(span)
+        return edges
+
     def balcony_edges(self, rects):
         """Balcony and sit-out edges indexed by wall line, for the
         clear-size lookups."""
@@ -115,21 +157,26 @@ class Evaluator:
                 edges.setdefault(key, []).append(span)
         return edges
 
-    def clear_size(self, r, kind, edges):
+    def clear_size(self, r, kind, edges, outdoor_edges=None):
         """Width and depth between wall faces - what code minimums apply to.
-        Walls onto a balcony are outside walls, so they are thicker."""
+        Walls onto a balcony are outside walls, so they are thicker; so are
+        walls onto open ground, which stand inside the room."""
         x0, y0, x1, y1 = r
+        if kind == "parking":
+            return x1 - x0, y1 - y0
         balcony = kind in ("balcony", "sitout")
         outer = RAILING if balcony else EXTERIOR_WALL
 
+        def touches(index, orientation, coord, s, e):
+            return any(min(b, e) - max(a, s) > EPS for a, b in (index or {}).get((orientation, round(coord, 6)), ()))
+
         def side(orientation, coord, s, e, boundary):
-            if boundary:
+            if boundary or touches(outdoor_edges, orientation, coord, s, e):
                 return outer
             if balcony:
                 return EXTERIOR_WALL / 2
-            for a, b in edges.get((orientation, round(coord, 6)), ()):
-                if min(b, e) - max(a, s) > EPS:
-                    return EXTERIOR_WALL / 2
+            if touches(edges, orientation, coord, s, e):
+                return EXTERIOR_WALL / 2
             return INTERIOR_WALL / 2
 
         w = ((x1 - x0) - side("v", x0, y0, y1, x0 < EPS)
@@ -219,13 +266,36 @@ class Evaluator:
                 flag(HARD, f"passage {c - CORRIDOR + 1} not connected")
         family_ok = self.family is not None and self.family in hubs
 
+        # open ground: the plot left open, and the car parking
+        opens = [leaf for leaf in rects if is_open(leaf)]
+        outdoor = opens + ([self.parking] if self.parking is not None else [])
+        outdoor_rects = [rects[o] for o in outdoor]
+        front_outdoor = [rects[o] for o in outdoor if rects[o][1] < EPS]
+        outdoor_edges = self.edge_index(outdoor_rects) if outdoor else None
+        for o in opens:
+            x0, y0, x1, y1 = rects[o]
+            if not (x0 < EPS or y0 < EPS or x1 > self.width - EPS or y1 > self.depth - EPS):
+                flag(HARD, "open space shut in by the house")
+            short = min(x1 - x0, y1 - y0)
+            if short < OPEN_MIN_WIDTH:
+                add(400 + 800 * (OPEN_MIN_WIDTH - short), "open space")
+        if self.parking is not None:
+            x0, y0, x1, y1 = rects[self.parking]
+            need = CAR_BAY[0] * self.cars
+            if y0 > EPS or x1 - x0 < need - EPS:
+                flag(HARD + 100 * (y0 + max(need - (x1 - x0), 0.0)), "parking not on the road")
+            if y1 - y0 < CAR_BAY[1] - EPS:
+                flag(HARD + 300 * (CAR_BAY[1] - (y1 - y0)), "parking too short for a car")
+            door_side = self.sitout if self.sitout is not None else self.living
+            add(8 * gap(rects[self.parking], rects[door_side]), "parking")
+
         # sizes, proportions, closeness to the model
         exterior = {}
         edges = self.balcony_edges(rects) if self.balconies else {}
         for space in self.spaces:
             r = rects[space.idx]
             spec = space.spec
-            w, h = self.clear_size(r, space.kind, edges)
+            w, h = self.clear_size(r, space.kind, edges, outdoor_edges)
             short, long_ = min(w, h), max(w, h)
             area = max(w, 0.0) * max(h, 0.0)
 
@@ -242,7 +312,7 @@ class Evaluator:
             rect_area = (r[2] - r[0]) * (r[3] - r[1])
             add(15 * ((rect_area - space.target) / space.target) ** 2, "area")
 
-            ext = exterior[space.idx] = self.exterior_length(r)
+            ext = exterior[space.idx] = self.outside_length(r, outdoor_rects)
             if space.kind == "balcony":
                 rw, rh = r[2] - r[0], r[3] - r[1]
                 if ext < min(rw, rh) - EPS:
@@ -264,7 +334,7 @@ class Evaluator:
         children = {}
         used = set()
         for space in self.spaces:
-            if space.kind in ("living", "sitout"):
+            if space.kind in ("living", "sitout", "parking"):
                 continue
             if space.kind in ("dining", "family"):
                 # entered through the opening that joins it to the halls
@@ -311,17 +381,17 @@ class Evaluator:
         if self.sitout is not None:
             sitout, living = rects[self.sitout], rects[self.living]
             entrance = self.sitout
-            if self.front_length(sitout) < ENTRANCE_FRONTAGE:
+            if self.frontage(sitout, front_outdoor) < ENTRANCE_FRONTAGE:
                 flag(HARD + 10 * sitout[1], "sit-out not on the front")
             if shared_length(sitout, living) >= door_need("living"):
                 parents[self.living] = self.sitout
             else:
                 flag(HARD + 30 * gap(sitout, living), "sit-out does not open into the hall")
-        elif self.front_length(rects[self.living]) >= ENTRANCE_FRONTAGE:
+        elif self.frontage(rects[self.living], front_outdoor) >= ENTRANCE_FRONTAGE:
             entrance = self.living
         else:
             for c in connected:
-                if self.front_length(rects[c]) >= ENTRANCE_FRONTAGE:
+                if self.frontage(rects[c], front_outdoor) >= ENTRANCE_FRONTAGE:
                     entrance = c
                     add(20, "access")
                     break
@@ -352,7 +422,7 @@ class Evaluator:
             short = min(r[2] - r[0], r[3] - r[1])
             if short < self.corridor_width - EPS:
                 flag(HARD + 600 * (self.corridor_width - short), "passage squeezed")
-            clear = min(self.clear_size(r, "passage", edges))
+            clear = min(self.clear_size(r, "passage", edges, outdoor_edges))
             if clear < PASSAGE_CLEAR - EPS:
                 # e.g. a passage running along an outside wall loses 230 mm to it
                 flag(HARD + 600 * (PASSAGE_CLEAR - clear), "passage narrower than 1.0 m")

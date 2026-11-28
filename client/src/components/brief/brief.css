@@ -236,6 +236,11 @@
   text-transform: none;
 }
 
+.plot__plinth {
+  display: block;
+  margin-top: 12px;
+}
+
 .presets {
   display: flex;
   flex-wrap: wrap;

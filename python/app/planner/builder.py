@@ -1,10 +1,13 @@
 """
 Space planner: turns the solver's arrangement into a buildable plan.
 
-1. Size the building - from the room targets and the model's proportions,
-   or from the user's plot (room sizes scale to fit it).
+1. Size the plan - the plot (or, without one, a rectangle around the
+   house and its parking) and the plinth area of the house inside it,
+   which the user can set. Room sizes scale to the plinth.
 2. Extract a slicing tree from the arrangement and optimise it
-   (simulated annealing, see search.py) against the house rules.
+   (simulated annealing, see search.py) against the house rules. Parts
+   of the plot the house doesn't need are open leaves of the tree, so
+   the house can be L-, T- or U-shaped, not just a rectangle.
 3. Add doors, windows and walls, run the final checks and report areas.
 """
 
@@ -12,15 +15,18 @@ import math
 import random
 
 from .evaluate import HARD, Evaluator
-from .openings import EPS, Geometry, shared_segment
+from .evaluate import CAR_BAY
+from .openings import EPS, OUTDOOR, Geometry, shared_segment
 from .program import build_program, oriented_boxes
 from .search import front_unit, optimise
-from .slicing import CORRIDOR, find, from_boxes, is_corridor, replace
-from .standards import DOOR_WIDTH, EXTERIOR_WALL, RAILING, feet_inches, snap
+from .slicing import CORRIDOR, OPEN, find, from_boxes, get, is_corridor, is_open, replace
+from .standards import DOOR_WIDTH, feet_inches, snap
 
 PASSAGE_ALLOWANCE = 1.06   # extra area reserved for a passage (2+ bedrooms)
 WALL_FACTOR = 1.12         # wall-to-wall area per m2 of carpet area
 MAX_PLOT_SCALE = 1.5       # rooms grow at most this much to use a large plot
+MIN_OPEN = 2.0             # m2; less open ground than this goes to the house
+PLINTH_TOLERANCE = 0.05    # the plinth comes out within 5% of what was asked
 SQFT = 10.7639
 
 
@@ -55,42 +61,55 @@ def _scale_targets(spaces, room_area):
         s.target = floors[s.idx] + (s.target - floors[s.idx]) * max(alpha, 0.0)
 
 
-def size_building(spaces, aspect, plot=None):
-    """Returns (width, depth, site). Rescales the space targets in place."""
-    n_bed = sum(1 for s in spaces if s.kind == "bedroom")
+def _sqft(m2):
+    return f"{m2:.0f} m2 ({m2 * SQFT:,.0f} sq ft)"
+
+
+def size_building(spaces, aspect, plot=None, plinth=None):
+    """Size the frame the plan is laid out in and the house inside it.
+
+    The frame is the plot or, without one, a rectangle around the house
+    and its car parking. plinth is the house's built-up area: what the user
+    asked for, or what the rooms need (on a plot, up to half as much again
+    to make use of it). The rest of the frame, apart from the parking, is
+    left open. Returns (width, depth, plinth, open_area) and rescales the
+    room targets in place."""
+    rooms = [s for s in spaces if s.kind != "parking"]
+    parking = sum(s.target for s in spaces if s.kind == "parking")
+    n_bed = sum(1 for s in rooms if s.kind == "bedroom")
     allowance = PASSAGE_ALLOWANCE if n_bed >= 2 else 1.0
-    required = sum(s.target for s in spaces) * allowance * WALL_FACTOR
+    required = sum(s.target for s in rooms) * allowance * WALL_FACTOR
+    needed = minimum_area(rooms, allowance)
+    if plinth is not None and plinth < needed:
+        raise PlanError(f"A plinth area of {_sqft(plinth)} is too small for these rooms - "
+                        f"they need at least {_sqft(needed)}.")
 
     if plot is None:
+        plinth = plinth or required
         aspect = min(max(aspect, 0.75), 1.4)
-        width = snap(math.sqrt(required * aspect))
-        depth = snap(required / width)
-        _scale_targets(spaces, width * depth / allowance)
-        return width, depth, None
-
-    plot_w, plot_d = plot
-    available = plot_w * plot_d
-    needed = minimum_area(spaces, allowance)
-    if available < needed:
-        raise PlanError(
-            f"A {plot_w:.1f} m x {plot_d:.1f} m plot ({available:.0f} m2) is too small for "
-            f"these rooms - they need at least {needed:.0f} m2 ({needed * SQFT:.0f} sq ft)."
-        )
-    if min(plot_w, plot_d) < 4.5:
-        raise PlanError("The plot must be at least 4.5 m wide and deep.")
-
-    if available <= required * MAX_PLOT_SCALE:
-        width, depth = plot_w, plot_d
-        site = {"width": plot_w, "depth": plot_d, "x": 0.0, "y": 0.0}
+        total = plinth + parking
+        width = snap(math.sqrt(total * aspect))
+        depth = snap(total / width)
     else:
-        area = required * MAX_PLOT_SCALE
-        width = min(snap(math.sqrt(area * plot_w / plot_d)), plot_w)
-        depth = min(snap(area / width), plot_d)
-        # more open space in front (parking, garden) than behind
-        site = {"width": plot_w, "depth": plot_d,
-                "x": (plot_w - width) / 2, "y": 0.6 * (plot_d - depth)}
-    _scale_targets(spaces, width * depth / allowance)
-    return width, depth, site
+        width, depth = plot
+        if min(width, depth) < 4.5:
+            raise PlanError("The plot must be at least 4.5 m wide and deep.")
+        available = width * depth - parking
+        with_parking = " with the car parking" if parking else ""
+        if available < needed:
+            raise PlanError(f"A {width:.1f} m x {depth:.1f} m plot ({_sqft(width * depth)}) is too small for "
+                            f"these rooms{with_parking} - they need at least {_sqft(needed + parking)}.")
+        if plinth is None:
+            plinth = min(available, required * MAX_PLOT_SCALE)
+        elif plinth > available + 1e-6:
+            raise PlanError(f"A plinth area of {_sqft(plinth)} does not fit on a {width:.1f} m x {depth:.1f} m "
+                            f"plot{with_parking} - the most it can take is {_sqft(available)}.")
+    open_area = width * depth - parking - plinth
+    if open_area < MIN_OPEN:
+        # too little to be of use (or rounding): the house takes it
+        plinth, open_area = width * depth - parking, 0.0
+    _scale_targets(rooms, plinth / allowance)
+    return width, depth, plinth, open_area
 
 
 # ------------------------------------------------------------
@@ -136,7 +155,8 @@ def zoned_start(spaces):
     dining = [s.idx for s in by_kind.get("dining", [])]
     hall = _chain("H", [s.idx for s in by_kind.get("sitout", [])] + [living]
                   + [s.idx for s in by_kind.get("family", [])])
-    front = _chain("V", [_chain("H", kitchen + stores)] + dining + [hall] + common + spare)
+    parking = [s.idx for s in by_kind.get("parking", [])]
+    front = _chain("V", [_chain("H", kitchen + stores)] + dining + [hall] + common + spare + parking)
 
     if len(suites) <= 3:
         return ("H", front, ("H", CORRIDOR, _chain("V", suites)))
@@ -174,6 +194,13 @@ def place_optional(tree, spaces):
             tree = wrap(("H", L, D) if dy >= 0 else ("H", D, L))
     if "sitout" in first:
         tree = wrap(("H", first["sitout"].idx, L))
+    if "parking" in first:
+        # beside the hall (and its sit-out), on the side the model leaves free
+        path = find(tree, first["sitout"].idx if "sitout" in first else L)
+        if "sitout" in first:
+            path = path[:-1]
+        node, P = get(tree, path), first["parking"].idx
+        tree = replace(tree, path, ("V", P, node) if first["parking"].model_center[0] < 0.5 else ("V", node, P))
     return tree
 
 
@@ -181,30 +208,44 @@ START_NAMES = ["model arrangement", "model arrangement, hall moved to the front"
 
 
 def plan_layout(rooms, boxes, attach_map, plot=None, seed=0, iterations=None, options=None):
-    """Returns (spaces, evaluator, tree, analysis, site, start name)."""
+    """Returns (spaces, evaluator, tree, analysis, plinth, start name)."""
+    options = options or {}
     spaces, aspect = build_program(rooms, boxes, attach_map, options)
-    width, depth, site = size_building(spaces, aspect, plot)
-    evaluator = Evaluator(spaces, width, depth)
+    width, depth, plinth, open_area = size_building(spaces, aspect, plot, options.get("plinth"))
+    evaluator = Evaluator(spaces, width, depth, open_area=open_area)
 
     placed, _ = oriented_boxes(rooms, boxes)
     start = from_boxes([(s.idx,) + tuple(placed[s.model_index]) for s in spaces if s.model_index >= 0])
     start = place_optional(start, spaces)
     unit, rest = front_unit(start, evaluator.anchor)
     starts = [start, ("H", unit, rest), zoned_start(spaces)]
+    max_open = 0
+    if open_area > 0:
+        # the plot left open in three places to start from: a front yard,
+        # a strip down one side, and the front corner beyond the hall
+        max_open = 3
+        starts = [("H", OPEN, starts[0]), ("V", starts[1], OPEN), _open_corner(starts[2])]
     if iterations is None:
-        iterations = 2000 + 250 * max(len(spaces) - 8, 0)
+        iterations = 2000 + 250 * max(len(spaces) - 8, 0) + 400 * max_open
 
     rng = random.Random(seed)
-    tree, score, start_index = optimise(starts, evaluator, rng, iterations, hard=HARD)
+    tree, score, start_index = optimise(starts, evaluator, rng, iterations, hard=HARD, max_open=max_open)
     analysis = evaluator.analyse(tree, explain=True)
-    return spaces, evaluator, tree, analysis, site, START_NAMES[start_index]
+    return spaces, evaluator, tree, analysis, plinth, START_NAMES[start_index]
+
+
+def _open_corner(tree):
+    """The zoned start with the open ground at the end of its front band."""
+    kind, front, back = tree
+    return (kind, ("V", front, OPEN), back)
 
 
 def build_plan(rooms, boxes, attach_map, plot=None, seed=0, iterations=None, options=None):
-    spaces, evaluator, tree, analysis, site, start = plan_layout(
+    options = options or {}
+    spaces, evaluator, tree, analysis, plinth, start = plan_layout(
         rooms, boxes, attach_map, plot, seed, iterations, options
     )
-    plan = assemble(spaces, evaluator, analysis, site)
+    plan = assemble(spaces, evaluator, analysis, plot=plot, plinth_asked=options.get("plinth"))
     plan["planner"] = {"start": start, "issues": analysis["issues"], "score": analysis["score"],
                        "score_breakdown": {k: round(v, 1) for k, v in analysis["breakdown"].items()}}
     return plan
@@ -223,23 +264,39 @@ def _names(spaces, rects):
         names[leaf] = f"passage_{n}"
         kinds[leaf] = "passage"
         labels[leaf] = "Passage" if len(passages) == 1 else f"Passage {n}"
+    opens = sorted(leaf for leaf in rects if is_open(leaf))
+    for n, leaf in enumerate(opens, 1):
+        names[leaf] = f"open_{n}"
+        kinds[leaf] = "open"
+        labels[leaf] = "Open space" if len(opens) == 1 else f"Open space {n}"
     return names, kinds, labels
 
 
-def _clear_rect(geometry, leaf, kind):
-    """Inside faces of a room's walls - its usable floor."""
-    x0, y0, x1, y1 = geometry.rects[leaf]
+def _merge_open(rects):
+    """Open pieces side by side that together make a rectangle are one
+    open space on the drawing."""
+    items = [list(r) for r in rects]
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                a, b = items[i], items[j]
+                stacked = (abs(a[0] - b[0]) < EPS and abs(a[2] - b[2]) < EPS
+                           and (abs(a[3] - b[1]) < EPS or abs(b[3] - a[1]) < EPS))
+                beside = (abs(a[1] - b[1]) < EPS and abs(a[3] - b[3]) < EPS
+                          and (abs(a[2] - b[0]) < EPS or abs(b[2] - a[0]) < EPS))
+                if stacked or beside:
+                    items[i] = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+                    del items[j]
+                    merged = True
+                    break
+            if merged:
+                break
+    return items
 
-    def side(orientation, coord, s, e):
-        if geometry.on_boundary(orientation, coord):
-            return RAILING if kind in ("balcony", "sitout") else EXTERIOR_WALL
-        return geometry.wall_thickness(orientation, coord, s, e) / 2
 
-    return [x0 + side("v", x0, y0, y1), y0 + side("h", y0, x0, x1),
-            x1 - side("v", x1, y0, y1), y1 - side("h", y1, x0, x1)]
-
-
-def assemble(spaces, evaluator, analysis, site):
+def assemble(spaces, evaluator, analysis, plot=None, plinth_asked=None):
     width, depth = evaluator.width, evaluator.depth
     rects = analysis["rects"]
     parents = analysis["parents"]
@@ -301,11 +358,27 @@ def assemble(spaces, evaluator, analysis, site):
             geometry.add_window(s.idx, kind, extra)
     walls = geometry.walls()
 
+    open_spaces = []
+    for leaf in rects:
+        if kinds[leaf] == "parking":
+            x0, y0, x1, y1 = rects[leaf]
+            open_spaces.append({"id": names[leaf], "type": "parking", "label": labels[leaf], "x": x0, "y": y0,
+                                "width": x1 - x0, "depth": y1 - y0, "area": (x1 - x0) * (y1 - y0),
+                                "cars": by_idx[leaf].cars})
+    pieces = _merge_open([rects[leaf] for leaf in sorted(rects) if is_open(leaf)])
+    for n, (x0, y0, x1, y1) in enumerate(pieces, 1):
+        open_spaces.append({"id": f"open_{n}", "type": "open",
+                            "label": "Open space" if len(pieces) == 1 else f"Open space {n}",
+                            "x": x0, "y": y0, "width": x1 - x0, "depth": y1 - y0,
+                            "area": (x1 - x0) * (y1 - y0), "cars": 0})
+
     rooms = []
     for leaf in sorted(rects, key=lambda leaf: (is_corridor(leaf), leaf)):
         x0, y0, x1, y1 = rects[leaf]
         kind = kinds[leaf]
-        clear = _clear_rect(geometry, leaf, kind)
+        if kind in OUTDOOR:
+            continue
+        clear = geometry.clear_rect(leaf)
         cw, cd = max(clear[2] - clear[0], 0.0), max(clear[3] - clear[1], 0.0)
         space = by_idx.get(leaf)
         parent = parents.get(leaf)
@@ -330,28 +403,33 @@ def assemble(spaces, evaluator, analysis, site):
     doors = [door_record(d) for d in geometry.doors]
     windows = [dict(w, room=names[w["room"]]) for w in geometry.windows]
 
-    checks = run_checks(spaces, rooms, doors, windows, geometry, analysis)
-    built_up = width * depth
+    # the plinth: everything built - rooms, passages, balconies, sit-out
+    built_up = sum(r["area"] for r in rooms)
     carpet = sum(r["carpet_area"] for r in rooms)
     circulation = sum(r["area"] for r in rooms if r["type"] == "passage")
-    plot_area = site["width"] * site["depth"] if site else built_up
+    plot_area = width * depth
+    checks = run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces, built_up, plinth_asked)
 
     return {
         "units": "m",
+        # the frame the plan is drawn in: the plot, or a rectangle around the house
         "building": {"width": width, "depth": depth, "area": built_up},
-        "site": site,
+        "site": None,
         "rooms": rooms,
+        "open_spaces": open_spaces,
         "doors": doors,
         "windows": windows,
         "walls": walls,
         "checks": checks,
         "metrics": {
             "built_up_area": built_up,
+            "plinth_asked": plinth_asked,
             "carpet_area": carpet,
             "circulation_area": circulation,
+            "open_area": sum(o["area"] for o in open_spaces),
             "efficiency": carpet / built_up if built_up else 0.0,
-            "plot_area": plot_area,
-            "plot_coverage": built_up / plot_area if plot_area else 1.0,
+            "plot_area": plot_area if plot else None,
+            "plot_coverage": built_up / plot_area if plot else None,
             "score": analysis["score"],
         },
     }
@@ -361,8 +439,11 @@ def assemble(spaces, evaluator, analysis, site):
 # Final checks
 # ------------------------------------------------------------
 
-def run_checks(spaces, rooms, doors, windows, geometry, analysis):
+def run_checks(spaces, rooms, doors, windows, geometry, analysis, open_spaces=(), built_up=None,
+               plinth_asked=None):
     room_by_id = {r["id"]: r for r in rooms}
+    parking = next((o for o in open_spaces if o["type"] == "parking"), None)
+    spaces = [s for s in spaces if s.kind != "parking"]
     checks = []
 
     # `rooms` lists the ids of the rooms a failed check is about, so a
@@ -450,8 +531,9 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
 
     sitout = next((s for s in spaces if s.kind == "sitout"), None)
     front = any(d["type"] == "entrance" for d in doors)
+    steps = sitout is not None and any(d["room"] == sitout.name and d["from"] == "outside" for d in doors)
     if sitout is not None:
-        front = front and room_by_id[sitout.name]["y"] < EPS
+        front = front and steps
     check("entrance", "Main entrance on the front of the house",
           [] if front else ["No room behind the front wall can take the main door"],
           "The main door opens from the sit-out into the living room." if sitout is not None
@@ -461,7 +543,7 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
     # checks for the optional rooms, only when they were asked for
     if sitout is not None:
         living = next(s for s in spaces if s.kind == "living")
-        ok = room_by_id[sitout.name]["y"] < EPS and entered.get(living.name) == sitout.name
+        ok = steps and entered.get(living.name) == sitout.name
         check("sitout", "Sit-out at the entrance, opening into the hall",
               [] if ok else ["The sit-out is not in front of the living room's main door"],
               "The sit-out is on the road side and the main door opens from it into the living room.",
@@ -485,9 +567,29 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
               [] if ok else [f"{store.label} is not entered from the kitchen"],
               "The store room is entered from the kitchen.", [store.name])
 
-    total = sum(r["area"] for r in rooms)
-    building = geometry.width * geometry.depth
-    tiled = abs(total - building) < 1e-3
+    if parking is not None:
+        need = CAR_BAY[0] * parking["cars"]
+        problems = []
+        if parking["y"] > EPS:
+            problems.append("The parking does not reach the road")
+        if parking["width"] < need - EPS or parking["depth"] < CAR_BAY[1] - EPS:
+            problems.append(f"The parking is {parking['width']:.2f} x {parking['depth']:.2f} m - "
+                            f"{parking['cars']} car{'s need' if parking['cars'] > 1 else ' needs'} "
+                            f"{need:.2f} x {CAR_BAY[1]:.2f} m")
+        check("parking", "Car parking on the road side, big enough for the cars", problems,
+              f"Open parking for {parking['cars']} car{'s' if parking['cars'] > 1 else ''}, "
+              f"{parking['width']:.1f} x {parking['depth']:.1f} m, straight off the road.")
+    if plinth_asked:
+        off = (built_up - plinth_asked) / plinth_asked
+        check("plinth", "Plinth area as asked",
+              [] if abs(off) <= PLINTH_TOLERANCE else
+              [f"The house is {built_up:.0f} m2 ({built_up * SQFT:,.0f} sq ft) for {plinth_asked:.0f} m2 asked"],
+              f"{built_up:.1f} m2 ({built_up * SQFT:,.0f} sq ft) built for {plinth_asked:.1f} m2 "
+              f"({plinth_asked * SQFT:,.0f} sq ft) asked - {abs(off) * 100:.1f}% {'more' if off >= 0 else 'less'}.")
+
+    # rooms and open spaces fill the frame exactly, and nothing overlaps
+    total = sum(r["area"] for r in rooms) + sum(o["area"] for o in open_spaces)
+    tiled = abs(total - geometry.width * geometry.depth) < 1e-3
     overlaps = []
     rects = list(analysis["rects"].values())
     for i in range(len(rects)):
@@ -496,7 +598,9 @@ def run_checks(spaces, rooms, doors, windows, geometry, analysis):
             if min(a[2], b[2]) - max(a[0], b[0]) > EPS and min(a[3], b[3]) - max(a[1], b[1]) > EPS:
                 overlaps.append("rooms overlap")
                 break
-    check("no_overlaps", "Rooms fill the building without overlaps or gaps",
+    whole = "the plot" if open_spaces else "the building"
+    check("no_overlaps", f"Rooms fill {whole} without overlaps or gaps",
           overlaps[:1] + ([] if tiled else ["rooms leave unassigned space"]),
-          "Rooms tile the floor exactly - no overlaps, no wasted space.")
+          "Rooms and open spaces tile the plot exactly - no overlaps, no wasted space." if open_spaces
+          else "Rooms tile the floor exactly - no overlaps, no wasted space.")
     return checks

@@ -9,17 +9,21 @@ End-to-end plan generation.
 changes the layout-style feature the model is conditioned on and the
 planner's random seed.
 
-Optional rooms - a second (family) hall, a separate dining room and a
-sit-out - are not shown to the model: every plan it was trained on has
-exactly one living room and none of these. The planner adds them next to
-the rooms they belong with.
+Optional rooms - a second (family) hall, a separate dining room, a
+sit-out and car parking - are not shown to the model: every plan it was
+trained on has exactly one living room and none of these. The planner
+adds them next to the rooms they belong with.
+
+On a plot the user can also give the plinth area: the house is planned
+at that size and the rest of the plot is left open, so its outline
+follows the plan rather than being a rectangle.
 """
 
 import time
 
 from app.cost.estimator import estimate_cost
 from app.ml.predict import build_room_list, predict_boxes
-from app.planner.builder import PASSAGE_ALLOWANCE, WALL_FACTOR, PlanError, build_plan
+from app.planner.builder import MAX_PLOT_SCALE, PASSAGE_ALLOWANCE, WALL_FACTOR, PlanError, build_plan
 from app.planner.evaluate import HARD
 from app.planner.program import front_side
 from app.planner.standards import (
@@ -33,7 +37,8 @@ from app.solver.layout_solver import build_attach_map, overlap_rate, solve_boxes
 LAYOUT_STYLES = [0.207, 0.175, 0.245, 0.19, 0.225, 0.16, 0.265, 0.2]
 TIME_BUDGET = 8.0   # seconds; no new attempt starts after this
 
-LIMITS = {"bedrooms": (1, 5), "bathrooms": (1, 5), "balconies": (0, 3), "storages": (0, 2), "halls": (1, 2)}
+LIMITS = {"bedrooms": (1, 5), "bathrooms": (1, 5), "balconies": (0, 3), "storages": (0, 2), "halls": (1, 2),
+          "parking": (0, 2)}
 DEFAULTS = {"halls": 1}
 
 
@@ -48,11 +53,18 @@ def normalise_requirements(requirements):
         raise PlanError("At most one bathroom more than the number of bedrooms is supported.")
     req["separate_dining"] = bool(requirements.get("separate_dining", False))
     req["sitout"] = bool(requirements.get("sitout", False))
+    plinth = requirements.get("plinth_area_m2")
+    if plinth is not None:
+        plinth = float(plinth)
+        if not 10 <= plinth <= 5000:
+            raise PlanError("The plinth area must be between 10 and 5,000 m2.")
+    req["plinth_area_m2"] = plinth
     return req
 
 
 def planner_options(req):
-    return {"separate_dining": req["separate_dining"], "family_hall": req["halls"] > 1, "sitout": req["sitout"]}
+    return {"separate_dining": req["separate_dining"], "family_hall": req["halls"] > 1, "sitout": req["sitout"],
+            "parking": req["parking"], "plinth": req["plinth_area_m2"]}
 
 
 def estimated_area(req):
@@ -79,7 +91,10 @@ def generate_plan(requirements, plot=None, variant=0, quality="standard", iterat
     rooms = build_room_list(req)
     types = [r["type_id"] for r in rooms]
 
-    area = plot[0] * plot[1] if plot else estimated_area(req)
+    # the model is conditioned on the area of the house itself
+    area = req["plinth_area_m2"] or estimated_area(req)
+    if plot and not req["plinth_area_m2"]:
+        area = min(plot[0] * plot[1], area * MAX_PLOT_SCALE)
     ids = list(range(len(rooms)))
 
     # If the planner can't satisfy every hard rule from the model's first

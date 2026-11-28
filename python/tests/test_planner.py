@@ -96,10 +96,59 @@ def test_plot_size_is_used():
 
 def test_large_plot_leaves_open_space():
     plan = generate_plan({"bedrooms": 1, "bathrooms": 1}, plot=(50 * FT, 80 * FT))
-    site = plan["site"]
     assert plan["metrics"]["plot_coverage"] < 0.5
-    assert site["x"] > 0 and site["y"] > 0
-    assert site["x"] + plan["building"]["width"] <= site["width"] + 1e-9
+    assert plan["open_spaces"] and all(o["type"] == "open" for o in plan["open_spaces"])
+    built = sum(r["area"] for r in plan["rooms"])
+    assert built + plan["metrics"]["open_area"] == pytest.approx(50 * FT * 80 * FT)
+
+
+def _overlap(a, b):
+    return (min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]) > 1e-6
+            and min(a["y"] + a["depth"], b["y"] + b["depth"]) - max(a["y"], b["y"]) > 1e-6)
+
+
+@pytest.fixture(scope="module")
+def plan_on_plot():
+    """3 BHK on a 30 x 50 ft plot with 95 m2 of plinth and parking for a car."""
+    return generate_plan({"bedrooms": 3, "bathrooms": 2, "balconies": 1, "parking": 1, "plinth_area_m2": 95},
+                         plot=(30 * FT, 50 * FT))
+
+
+def test_plinth_and_parking_fit_the_plot(plan_on_plot):
+    failed = [f"{c['label']}: {c['detail']}" for c in plan_on_plot["checks"] if not c["passed"]]
+    assert not failed
+    assert {"plinth", "parking"} <= {c["id"] for c in plan_on_plot["checks"]}
+    assert plan_on_plot["metrics"]["built_up_area"] == pytest.approx(95, rel=0.05)
+    # rooms and open ground tile the plot exactly, with no overlaps
+    pieces = plan_on_plot["rooms"] + plan_on_plot["open_spaces"]
+    assert sum(p["area"] for p in pieces) == pytest.approx(30 * FT * 50 * FT)
+    for i, a in enumerate(pieces):
+        for b in pieces[i + 1:]:
+            assert not _overlap(a, b), (a["id"], b["id"])
+
+
+def test_parking_is_on_the_road_and_car_sized(plan_on_plot):
+    parking = next(o for o in plan_on_plot["open_spaces"] if o["type"] == "parking")
+    assert parking["y"] == pytest.approx(0.0)
+    assert parking["width"] >= 2.75 - 1e-6 and parking["depth"] >= 5.0 - 1e-6
+
+
+def test_walls_follow_the_outline(plan_on_plot):
+    """A room beside open ground has an outside wall on that side."""
+    open_ground = plan_on_plot["open_spaces"]
+    exterior = [w["rect"] for w in plan_on_plot["walls"] if w["kind"] == "exterior"]
+    for o in open_ground:
+        for room in plan_on_plot["rooms"]:
+            if abs(room["x"] - (o["x"] + o["width"])) < 1e-6:   # room right of the open ground
+                lo, hi = max(room["y"], o["y"]), min(room["y"] + room["depth"], o["y"] + o["depth"])
+                if hi - lo > 0.5:
+                    assert any(abs(x - room["x"]) < 1e-6 and y < hi and y + h > lo for x, y, w, h in exterior)
+
+
+@pytest.mark.parametrize("plinth, message", [(30, "too small"), (400, "does not fit")])
+def test_impossible_plinth_is_rejected(plinth, message):
+    with pytest.raises(PlanError, match=message):
+        generate_plan({"bedrooms": 2, "bathrooms": 1, "plinth_area_m2": plinth}, plot=(30 * FT, 40 * FT))
 
 
 def test_small_plot_is_rejected():

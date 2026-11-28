@@ -9,9 +9,11 @@ on each side need, rooms come out at their target areas. The shape of
 the tree decides who ends up next to whom.
 
 Trees are nested tuples so they are cheap to copy, compare and cache:
-a leaf is an int (room index, or CORRIDOR + k for a passage) and a split
-is (kind, first, second) where kind is "V" (vertical wall, first = left)
-or "H" (horizontal wall, first = bottom).
+a leaf is an int (room index, CORRIDOR + k for a passage, OPEN + k for a
+part of the plot left open) and a split is (kind, first, second) where
+kind is "V" (vertical wall, first = left) or "H" (horizontal wall,
+first = bottom). With open leaves the rectangle is the plot, and the
+house - every leaf that isn't open - can take any shape inside it.
 """
 
 import math
@@ -19,10 +21,15 @@ import math
 from .standards import GRID
 
 CORRIDOR = 100
+OPEN = 200
 
 
 def is_corridor(leaf):
-    return isinstance(leaf, int) and leaf >= CORRIDOR
+    return isinstance(leaf, int) and CORRIDOR <= leaf < OPEN
+
+
+def is_open(leaf):
+    return isinstance(leaf, int) and leaf >= OPEN
 
 
 def leaves(tree):
@@ -130,8 +137,8 @@ def _annotate(tree, area_of):
 
 
 def _cut(lo, hi, share, first, second, corridor_width):
-    first_corridor = first is not None and first >= CORRIDOR
-    second_corridor = second is not None and second >= CORRIDOR
+    first_corridor = first is not None and is_corridor(first)
+    second_corridor = second is not None and is_corridor(second)
     if first_corridor and not second_corridor:
         return min(lo + corridor_width, hi)
     if second_corridor and not first_corridor:
@@ -163,15 +170,15 @@ def _place(node, x0, y0, x1, y1, out, corridor_width):
 def layout(tree, width, depth, targets, corridor_width):
     """Rectangles {leaf: (x0, y0, x1, y1)} filling width x depth.
 
-    targets maps room leaves to target areas. A corridor always takes
-    corridor_width across its cut; its area estimate (needed to size the
-    branch it sits in) is refined with a second pass.
+    targets maps room and open leaves to target areas. A corridor always
+    takes corridor_width across its cut; its area estimate (needed to size
+    the branch it sits in) is refined with a second pass.
     """
     guess = corridor_width * math.sqrt(width * depth) * 0.6
     corridor_area = {}
 
     def area_of(leaf):
-        if leaf >= CORRIDOR:
+        if is_corridor(leaf):
             return corridor_area.setdefault(leaf, guess)
         return targets[leaf]
 

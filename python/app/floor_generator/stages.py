@@ -52,6 +52,9 @@ def _draw_boxes(ax, rooms, key, title, side="bottom"):
 
 
 def _draw_plan(ax, plan, title):
+    for o in plan.get("open_spaces", []):
+        ax.add_patch(Rectangle((o["x"], o["y"]), o["width"], o["depth"], facecolor="#f4f4f0",
+                               edgecolor="#bbbbbb", lw=0.6, hatch=".." if o["type"] == "open" else "xx"))
     for room in plan["rooms"]:
         ax.add_patch(Rectangle((room["x"], room["y"]), room["width"], room["depth"],
                                facecolor=COLORS.get(room["type"], "#999999"), edgecolor="black", lw=1.2))

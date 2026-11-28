@@ -12,6 +12,8 @@ const planSchema = new mongoose.Schema(
       halls: Number,
       separateDining: Boolean,
       sitout: Boolean,
+      parking: Number,
+      plinthArea: Number,
       plotWidth: Number,
       plotDepth: Number,
       plotUnit: String,

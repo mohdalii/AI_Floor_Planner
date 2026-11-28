@@ -1,5 +1,10 @@
 import { feetInches, formatArea, formatLakh, formatSheetDate, formatSqft, revLetter } from '../../utils/format'
 
+function parkingNote(plan) {
+  const parking = (plan.open_spaces || []).find((space) => space.type === 'parking')
+  return parking ? `incl. parking, ${parking.cars} car${parking.cars > 1 ? 's' : ''}` : ''
+}
+
 function Cell({ label, children, className = '' }) {
   return (
     <div className={`tb-cell ${className}`}>
@@ -36,36 +41,48 @@ export default function TitleBlock({ plan, project, projectEditor, rev, client, 
       </div>
 
       <div className="tb-row">
-        <Cell label="Building">
-          <span className="tb-value mono">
-            {W.toFixed(2)} × {D.toFixed(2)} m
-          </span>
-          <span className="tb-sub mono">
-            {feetInches(W)} × {feetInches(D)}
-          </span>
-        </Cell>
         <Cell label="Plot">
           {plan.plot ? (
             <>
               <span className="tb-value mono">
                 {plan.plot.width.toFixed(2)} × {plan.plot.depth.toFixed(2)} m
               </span>
-              <span className="tb-sub mono">{Math.round((metrics.plot_coverage || 1) * 100)}% covered</span>
+              <span className="tb-sub mono">
+                {feetInches(plan.plot.width)} × {feetInches(plan.plot.depth)}
+              </span>
             </>
           ) : (
-            <span className="tb-value">Sized to fit</span>
+            <>
+              <span className="tb-value">Sized to fit</span>
+              <span className="tb-sub mono">
+                {W.toFixed(2)} × {D.toFixed(2)} m
+              </span>
+            </>
           )}
+        </Cell>
+        <Cell label="Plinth">
+          <span className="tb-value mono">{formatArea(metrics.built_up_area)}</span>
+          <span className="tb-sub mono">
+            {formatSqft(metrics.built_up_area)}
+            {metrics.plot_coverage ? ` · ${Math.round(metrics.plot_coverage * 100)}%` : ''}
+          </span>
         </Cell>
       </div>
 
       <div className="tb-row">
-        <Cell label="Built-up">
-          <span className="tb-value mono">{formatArea(metrics.built_up_area)}</span>
-          <span className="tb-sub mono">{formatSqft(metrics.built_up_area)}</span>
-        </Cell>
         <Cell label="Carpet">
           <span className="tb-value mono">{formatArea(metrics.carpet_area)}</span>
-          <span className="tb-sub mono">{Math.round(metrics.efficiency * 100)}% of built-up</span>
+          <span className="tb-sub mono">{Math.round(metrics.efficiency * 100)}% of plinth</span>
+        </Cell>
+        <Cell label="Open space">
+          {metrics.open_area > 0 ? (
+            <>
+              <span className="tb-value mono">{formatArea(metrics.open_area)}</span>
+              <span className="tb-sub mono">{parkingNote(plan) || formatSqft(metrics.open_area)}</span>
+            </>
+          ) : (
+            <span className="tb-value">None</span>
+          )}
         </Cell>
       </div>
 

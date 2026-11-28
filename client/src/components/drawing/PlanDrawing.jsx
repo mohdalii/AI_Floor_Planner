@@ -6,6 +6,39 @@ import './drawing.css'
 // floor finishes drawn as hatches, the way presentation drawings do
 const HATCH = { bathroom: 'tile', kitchen: 'tile-lg', balcony: 'deck', storage: 'dots', sitout: 'paving' }
 
+// a car seen from above, 1.8 m x 4.4 m, nose to the road
+function Car({ cx, cy, Y }) {
+  const top = Y(cy + 2.2)
+  return (
+    <g className="car">
+      <rect x={cx - 0.9} y={top} width={1.8} height={4.4} rx={0.35} />
+      <rect className="car__cabin" x={cx - 0.72} y={Y(cy + 1.05)} width={1.44} height={1.9} rx={0.12} />
+      <line x1={cx - 0.7} x2={cx + 0.7} y1={Y(cy - 0.85)} y2={Y(cy - 0.85)} />
+    </g>
+  )
+}
+
+function OpenGround({ space, uid, Y }) {
+  const { x, y, width: w, depth: h } = space
+  const parking = space.type === 'parking'
+  const cars = Math.max(space.cars || 1, 1)
+  const label = parking ? 'CAR PARKING' : 'OPEN'
+  const size = Math.max(0.12, Math.min(0.24, (w * 0.8) / label.length / 0.66, h * 0.3))
+  return (
+    <g className={`ground ground--${space.type}`}>
+      <rect className="ground__fill" x={x} y={Y(y + h)} width={w} height={h} fill={`url(#${uid}-${parking ? 'cross' : 'yard'})`} />
+      {parking &&
+        Array.from({ length: cars }, (_, k) => <Car key={k} cx={x + (w * (k + 0.5)) / cars} cy={y + Math.min(h, 5.5) / 2 + 0.05} Y={Y} />)}
+      {Math.min(w, h) > 0.8 && (
+        <text className="ground__label" x={x + w / 2} y={Y(parking ? y + 0.3 : y + h / 2)} fontSize={size}
+          strokeWidth={size * 0.3} textAnchor="middle" dominantBaseline="middle">
+          {label}
+        </text>
+      )}
+    </g>
+  )
+}
+
 function Door({ door, Y }) {
   const [hx, hy] = door.hinge
   const [lx, ly] = door.leaf
@@ -190,6 +223,7 @@ export default function PlanDrawing({
   const full = mode === 'full'
   const { width: W, depth: D } = plan.building
   const rooms = plan.rooms || []
+  const ground = plan.open_spaces || []
   const walls = plan.walls || []
   const doors = (plan.doors || []).filter((door) => door.type !== 'opening')
   const windows = plan.windows || []
@@ -247,6 +281,12 @@ export default function PlanDrawing({
         <pattern id={`${uid}-paving`} width="0.6" height="0.3" patternUnits="userSpaceOnUse">
           <path className="hatch-line" d="M 0 0.3 H 0.6 M 0 0.15 H 0.6 M 0.15 0 V 0.15 M 0.45 0.15 V 0.3" />
         </pattern>
+        <pattern id={`${uid}-yard`} width="0.35" height="0.35" patternUnits="userSpaceOnUse">
+          <circle className="hatch-dot" cx="0.175" cy="0.175" r="0.022" />
+        </pattern>
+        <pattern id={`${uid}-cross`} width="0.5" height="0.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <path className="hatch-line" d="M 0 0 V 0.5 M 0 0 H 0.5" />
+        </pattern>
         <pattern id={`${uid}-dots`} width="0.22" height="0.22" patternUnits="userSpaceOnUse">
           <circle className="hatch-dot" cx="0.11" cy="0.11" r="0.018" />
         </pattern>
@@ -260,6 +300,15 @@ export default function PlanDrawing({
               PLOT {site.width.toFixed(2)} × {site.depth.toFixed(2)} m
             </text>
           )}
+        </g>
+      )}
+
+      {ground.length > 0 && (
+        <g className="plan-ground">
+          <rect className="plot-line" x={0} y={Y(D)} width={W} height={D} />
+          {ground.map((space) => (
+            <OpenGround key={space.id} space={space} uid={uid} Y={Y} />
+          ))}
         </g>
       )}
 
@@ -336,7 +385,7 @@ export default function PlanDrawing({
         <rect className="plan-marker" x={roomById[activeRoom].x} y={Y(roomById[activeRoom].y + roomById[activeRoom].depth)}
           width={roomById[activeRoom].width} height={roomById[activeRoom].depth} />
       )}
-      {full && <Dimensions rooms={rooms} W={W} D={D} Y={Y} />}
+      {full && <Dimensions rooms={[...rooms, ...ground]} W={W} D={D} Y={Y} />}
       {full && entrance && <Entry door={entrance} Y={Y} />}
       {full && <Road x0={minX + 0.15} x1={maxX - 0.15} y={front - 1.6} Y={Y} />}
       {full && <ScaleBar right={W} y={front - 2.12} Y={Y} metres={metres} />}

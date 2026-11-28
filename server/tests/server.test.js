@@ -102,11 +102,13 @@ describe('health and generation', () => {
 
   test('forwards the optional rooms', async () => {
     const { status } = await call('POST', '/api/plans/generate', {
-      body: { bedrooms: 3, bathrooms: 2, storages: 1, halls: '2', separateDining: true, sitout: 'false' },
+      body: { bedrooms: 3, bathrooms: 2, storages: 1, halls: '2', separateDining: true, sitout: 'false',
+        parking: 1, plinthArea: 92.9 },
     });
     assert.equal(status, 200);
     assert.deepEqual(lastGenerateRequest, {
-      bedrooms: 3, bathrooms: 2, storages: 1, halls: 2, separate_dining: true, sitout: false,
+      bedrooms: 3, bathrooms: 2, storages: 1, halls: 2, parking: 1, separate_dining: true, sitout: false,
+      plinth_area_m2: 92.9,
     });
   });
 

@@ -192,10 +192,17 @@ export function processStages(plan) {
   const solved = model.rooms.map((room) => rotateModelBox(room.solved, side))
   const core = solved.filter((_, i) => model.rooms[i].type !== 'front_door')
   const box = bounds(core.length ? core : solved)
-  const scale = Math.sqrt((W * D) / Math.max((box.x1 - box.x0) * (box.y1 - box.y0), 1e-6))
+  // the house, not the plot: on a plot with open ground it covers only part of it
+  const house = plan.rooms?.length
+    ? bounds(plan.rooms.map((r) => [r.x + r.width / 2, r.y + r.depth / 2, r.width, r.depth]))
+    : { x0: 0, y0: 0, x1: W, y1: D }
+  const area = plan.metrics?.built_up_area || W * D
+  const scale = Math.sqrt(area / Math.max((box.x1 - box.x0) * (box.y1 - box.y0), 1e-6))
   const mx = (box.x0 + box.x1) / 2
   const my = (box.y0 + box.y1) / 2
-  const place = ([cx, cy, w, h]) => [W / 2 + (cx - mx) * scale, D / 2 + (cy - my) * scale, w * scale, h * scale]
+  const hx = (house.x0 + house.x1) / 2
+  const hy = (house.y0 + house.y1) / 2
+  const place = ([cx, cy, w, h]) => [hx + (cx - mx) * scale, hy + (cy - my) * scale, w * scale, h * scale]
 
   const byModel = new Map()
   const extras = []

@@ -29,6 +29,40 @@ FURN_FILL = "#f4f4f4"
 FURN_LW = 0.8
 
 
+def draw_car(ax, cx, cy, along_y=True, z=3):
+    """A car seen from above, 1.8 m x 4.4 m, nose towards the road."""
+    w, h = (1.8, 4.4) if along_y else (4.4, 1.8)
+    ax.add_patch(FancyBboxPatch((cx - w / 2 + 0.2, cy - h / 2 + 0.2), w - 0.4, h - 0.4,
+                                boxstyle="round,pad=0.2", facecolor="white", edgecolor=INK, lw=0.9, zorder=z))
+    if along_y:
+        # windscreen and rear window
+        ax.plot([cx - 0.7, cx + 0.7], [cy - 0.75, cy - 0.75], color=INK, lw=0.7, zorder=z + 0.1)
+        ax.plot([cx - 0.65, cx + 0.65], [cy + 1.1, cy + 1.1], color=INK, lw=0.7, zorder=z + 0.1)
+        ax.add_patch(Rectangle((cx - 0.75, cy - 0.75), 1.5, 1.85, fill=False, edgecolor=INK, lw=0.5, zorder=z + 0.1))
+    else:
+        ax.plot([cx - 0.75, cx - 0.75], [cy - 0.7, cy + 0.7], color=INK, lw=0.7, zorder=z + 0.1)
+        ax.plot([cx + 1.1, cx + 1.1], [cy - 0.65, cy + 0.65], color=INK, lw=0.7, zorder=z + 0.1)
+
+
+def draw_open_spaces(ax, plan, pts_per_m):
+    """Open ground left on the plot, and the car parking."""
+    for o in plan.get("open_spaces", []):
+        x, y, w, h = o["x"], o["y"], o["width"], o["depth"]
+        parking = o["type"] == "parking"
+        ax.add_patch(Rectangle((x, y), w, h, facecolor="white", edgecolor="#c8c8c8",
+                               hatch="xx" if parking else "..", lw=0, zorder=0.4))
+        if parking:
+            cars = max(o.get("cars") or 1, 1)
+            for k in range(cars):
+                draw_car(ax, x + w * (k + 0.5) / cars, y + min(h, 5.5) / 2 + 0.05, along_y=True)
+        label = "CAR PARKING" if parking else "OPEN"
+        fs = _fit_fontsize(label, w, h, pts_per_m, 8, 4.0, height_frac=0.3, char_w=0.7)
+        if min(w, h) > 0.8:
+            ty = y + 0.3 if parking else y + h / 2   # the parking's name by the road, clear of the car
+            ax.text(x + w / 2, ty, label, ha="center", va="center", fontsize=fs, fontweight="bold",
+                    color="#555555", zorder=8, rotation=90 if h > w * 1.8 and not parking else 0)
+
+
 def entry_door(plan):
     """Where you walk in from the road: the steps through the sit-out's
     railing, or the main door when there is no sit-out. Either way an
@@ -545,6 +579,11 @@ def render_plan(plan, output=None, title="FLOOR PLAN", subtitle=None, fmt="png",
         ax.text(-site["x"] + 0.15, -site["y"] + site["depth"] - 0.15,
                 f"PLOT {site['width']:.2f} m x {site['depth']:.2f} m", ha="left", va="top",
                 fontsize=7, color="#555555", zorder=2)
+    if plan.get("open_spaces"):
+        # the plot boundary: the house no longer fills it
+        ax.add_patch(Rectangle((0, 0), W, D, fill=False, edgecolor="#555555", lw=1.0,
+                               linestyle=(0, (8, 3, 2, 3)), zorder=1))
+        draw_open_spaces(ax, plan, pts_per_m)
 
     for r in plan["rooms"]:
         if r["type"] == "passage":

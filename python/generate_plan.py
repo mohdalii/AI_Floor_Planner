@@ -4,6 +4,7 @@ Generate a floor plan from the command line.
     python python/generate_plan.py --bedrooms 3 --bathrooms 2 --balconies 2 --storages 1
     python python/generate_plan.py --bedrooms 2 --bathrooms 2 --plot 30x40ft --out dataset/generated_plans/2bhk
     python python/generate_plan.py --bedrooms 3 --halls 2 --separate-dining --sitout
+    python python/generate_plan.py --bedrooms 3 --plot 30x50ft --plinth 1000sqft --parking 1
 
 Writes <out>.png (CAD-style drawing), <out>.dxf, <out>.json (the full plan)
 and <out>_stages.png (model prediction -> solver -> final plan).
@@ -37,6 +38,15 @@ def parse_plot(text):
     return width, depth
 
 
+def parse_area(text):
+    """'1000sqft', '1000 sq ft' or '95m2' / '95' (m2) -> m2."""
+    match = re.fullmatch(r"\s*([\d.]+)\s*(sq\s*ft|sqft|ft2|m2|sqm)?\s*", text.lower())
+    if not match:
+        raise argparse.ArgumentTypeError("plinth must look like 1000sqft or 95m2")
+    value = float(match.group(1))
+    return value * FT * FT if match.group(2) and "f" in match.group(2) else value
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Generate a floor plan.")
     parser.add_argument("--bedrooms", type=int, default=3)
@@ -46,6 +56,9 @@ def main(argv=None):
     parser.add_argument("--halls", type=int, default=1, choices=[1, 2], help="2 adds a family hall")
     parser.add_argument("--separate-dining", action="store_true", help="dining room separate from the living room")
     parser.add_argument("--sitout", action="store_true", help="sit-out at the entrance")
+    parser.add_argument("--parking", type=int, default=0, choices=[0, 1, 2], help="open car parking for N cars")
+    parser.add_argument("--plinth", type=parse_area,
+                        help="built-up area of the house, e.g. 1000sqft or 95m2; the rest of the plot stays open")
     parser.add_argument("--plot", type=parse_plot, help="plot size, e.g. 30x40ft or 9.1x12.2m (width = road side)")
     parser.add_argument("--variant", type=int, default=0, help="alternative layout number")
     parser.add_argument("--quality", choices=["basic", "standard", "premium"], default="standard")
@@ -55,7 +68,8 @@ def main(argv=None):
 
     requirements = {"bedrooms": args.bedrooms, "bathrooms": args.bathrooms,
                     "balconies": args.balconies, "storages": args.storages, "halls": args.halls,
-                    "separate_dining": args.separate_dining, "sitout": args.sitout}
+                    "separate_dining": args.separate_dining, "sitout": args.sitout, "parking": args.parking,
+                    "plinth_area_m2": args.plinth}
     started = time.perf_counter()
     try:
         plan = generate_plan(requirements, plot=args.plot, variant=args.variant, quality=args.quality)

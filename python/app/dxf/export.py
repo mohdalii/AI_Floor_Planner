@@ -10,7 +10,7 @@ Layers follow the usual architectural naming:
     A-AREA  room outlines at the wall faces (handy for area take-offs)
     A-ANNO  room names and clear sizes
     A-DIMS  overall dimensions
-    A-SITE  plot boundary, when the house doesn't fill the plot
+    A-SITE  plot boundary, open ground and car parking, when the house doesn't fill the plot
 """
 
 import io
@@ -94,6 +94,13 @@ def build_document(plan, title=None):
     site = plan.get("site")
     if site and (site["x"] > 0.01 or site["y"] > 0.01):
         _rect(msp, -site["x"], -site["y"], site["width"], site["depth"], "A-SITE")
+    if plan.get("open_spaces"):
+        # the plot boundary, and the open ground and parking on it
+        _rect(msp, 0, 0, width, depth, "A-SITE")
+        for o in plan["open_spaces"]:
+            _rect(msp, o["x"], o["y"], o["width"], o["depth"], "A-SITE")
+            label = "CAR PARKING" if o["type"] == "parking" else "OPEN"
+            _text(msp, label, o["x"] + o["width"] / 2, o["y"] + o["depth"] / 2, 0.16)
 
     if title:
         _text(msp, title, width / 2, -1.2, 0.35)

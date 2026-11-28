@@ -70,6 +70,13 @@ const glyphs = {
       <path d="M9 17.8h6M9 19.8h6" />
     </>
   ),
+  parking: (
+    <>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+      <rect x="8.6" y="8.5" width="6.8" height="7.5" rx="1" />
+      <path d="M8.5 6h7" />
+    </>
+  ),
   passage: (
     <>
       <path d="M3 7h18M3 17h18" />

@@ -2,7 +2,7 @@ const Plan = require('../models/Plan');
 const ml = require('../services/mlService');
 const HttpError = require('../utils/httpError');
 
-const REQUIREMENT_FIELDS = ['bedrooms', 'bathrooms', 'balconies', 'storages', 'halls', 'variant'];
+const REQUIREMENT_FIELDS = ['bedrooms', 'bathrooms', 'balconies', 'storages', 'halls', 'parking', 'variant'];
 // optional rooms: web form name -> generator name
 const OPTION_FIELDS = { separateDining: 'separate_dining', sitout: 'sitout' };
 
@@ -18,6 +18,9 @@ function toGeneratorRequest(body = {}) {
     if (body[field] !== undefined && body[field] !== '') {
       request[key] = body[field] === true || body[field] === 'true';
     }
+  }
+  if (body.plinthArea) {
+    request.plinth_area_m2 = Number(body.plinthArea);
   }
   if (body.plotWidth && body.plotDepth) {
     request.plot_width_m = Number(body.plotWidth);

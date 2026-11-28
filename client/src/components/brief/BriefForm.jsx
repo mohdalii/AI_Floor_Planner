@@ -1,5 +1,8 @@
 import { ArrowRight, RoomGlyph } from '../icons'
-import { FIXED_ROOMS, OPTION_FIELDS, PLOT_PRESETS, QUALITIES, ROOM_FIELDS, countSpaces, maxBathrooms } from '../../utils/requirements'
+import {
+  FIXED_ROOMS, OPTION_FIELDS, PLOT_PRESETS, QUALITIES, ROOM_FIELDS, SQFT_PER_M2, countSpaces, maxBathrooms, plotArea,
+} from '../../utils/requirements'
+import { formatIndian } from '../../utils/format'
 import Counter from './Counter'
 import PlotDiagram from './PlotDiagram'
 import './brief.css'
@@ -13,6 +16,17 @@ function PresetShape({ w, d }) {
       <rect x={10 - (w * s) / 2} y={19 - d * s} width={w * s} height={d * s} />
     </svg>
   )
+}
+
+function plinthHint(form) {
+  const plot = plotArea(form)
+  const unit = form.plotUnit === 'ft' ? 'sq ft' : 'm²'
+  const plinth = Number(form.plinth)
+  if (!plinth || !plot) {
+    return `Leave it empty to size the house from the rooms. The plot is ${formatIndian(plot || 0)} ${unit}.`
+  }
+  if (plinth >= plot) return `More than the plot's ${formatIndian(plot)} ${unit} - use a smaller plinth.`
+  return `${Math.round((plinth / plot) * 100)}% of the plot built on; the rest stays open, so the house need not be a rectangle.`
 }
 
 // The client's brief: which rooms, which plot, which specification.
@@ -37,7 +51,9 @@ export default function BriefForm({ value, onChange, onSubmit, busy, ref }) {
       if (!Number.isFinite(number) || number <= 0) return n
       return unit === 'm' ? Math.round(number * FT * 10) / 10 : Math.round((number / FT) * 2) / 2
     }
-    update({ plotUnit: unit, plotWidth: convert(value.plotWidth), plotDepth: convert(value.plotDepth) })
+    const plinth = Number(value.plinth)
+    const area = plinth > 0 ? Math.round(unit === 'm' ? plinth / SQFT_PER_M2 : plinth * SQFT_PER_M2) : value.plinth
+    update({ plotUnit: unit, plotWidth: convert(value.plotWidth), plotDepth: convert(value.plotDepth), plinth: area })
   }
 
   const submit = (event) => {
@@ -126,7 +142,7 @@ export default function BriefForm({ value, onChange, onSubmit, busy, ref }) {
             <div className="plot__inputs">
               <label className="plot__field">
                 <span className="label">Width · road</span>
-                <input className="field" type="number" min="1" step="0.5" required inputMode="decimal" value={value.plotWidth}
+                <input className="field" type="number" min="1" step="any" required inputMode="decimal" value={value.plotWidth}
                   onChange={(event) => update({ plotWidth: event.target.value })} />
               </label>
               <span className="plot__by" aria-hidden="true">
@@ -134,7 +150,7 @@ export default function BriefForm({ value, onChange, onSubmit, busy, ref }) {
               </span>
               <label className="plot__field">
                 <span className="label">Depth</span>
-                <input className="field" type="number" min="1" step="0.5" required inputMode="decimal" value={value.plotDepth}
+                <input className="field" type="number" min="1" step="any" required inputMode="decimal" value={value.plotDepth}
                   onChange={(event) => update({ plotDepth: event.target.value })} />
               </label>
               <div className="segmented segmented--unit" role="radiogroup" aria-label="Unit">
@@ -157,7 +173,15 @@ export default function BriefForm({ value, onChange, onSubmit, busy, ref }) {
                 )
               })}
             </div>
-            <PlotDiagram width={Number(value.plotWidth)} depth={Number(value.plotDepth)} unit={value.plotUnit} />
+            <label className="plot__plinth">
+              <span className="label">Plinth area · {value.plotUnit === 'ft' ? 'sq ft' : 'm²'}</span>
+              <input className="field" type="number" min="1" step="any" inputMode="decimal"
+                placeholder="Auto - from the rooms" value={value.plinth ?? ''}
+                onChange={(event) => update({ plinth: event.target.value })} />
+            </label>
+            <p className="brief__hint">{plinthHint(value)}</p>
+            <PlotDiagram width={Number(value.plotWidth)} depth={Number(value.plotDepth)} unit={value.plotUnit}
+              plinth={Number(value.plinth) || null} />
           </div>
         ) : (
           <p className="brief__hint">The house is sized to fit the rooms. Choose “Fit my plot” to plan for a site, e.g. 30×40 ft.</p>

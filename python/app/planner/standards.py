@@ -80,6 +80,14 @@ SPECS = {
 KITCHEN_STORE_TARGET = 3.0
 
 
+def parking_spec(cars):
+    """Open car parking on the plot: an NBC equivalent car space is
+    2.75 m x 5.0 m; the target leaves room to open the doors."""
+    if cars >= 2:
+        return RoomSpec(33.0, 27.5, 5.0, 5.5, 1.6)
+    return RoomSpec(16.5, 13.75, 2.75, 3.0, 2.2)
+
+
 def living_target(bedrooms, separate_dining=False):
     """Living + dining grows with the household: ~16 m2 for a 1BHK,
     ~23 m2 for a 3BHK. With a separate dining room the hall keeps about
