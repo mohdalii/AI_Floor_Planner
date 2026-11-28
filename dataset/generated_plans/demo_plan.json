@@ -1,0 +1,1323 @@
+{
+ "units": "m",
+ "building": {
+  "width": 9.677399999999999,
+  "depth": 10.363199999999999,
+  "area": 100.28883167999997
+ },
+ "site": null,
+ "rooms": [
+  {
+   "id": "living_1",
+   "type": "living",
+   "label": "Living / Dining",
+   "x": 1.7525999999999997,
+   "y": 0.0,
+   "width": 5.1815999999999995,
+   "depth": 5.2578,
+   "area": 27.243816479999996,
+   "clear": [
+    1.8668999999999998,
+    0.2286,
+    6.877049999999999,
+    5.2006499999999996
+   ],
+   "clear_width": 5.010149999999999,
+   "clear_depth": 4.972049999999999,
+   "carpet_area": 24.910716307499996,
+   "size_label": "16'-5\" x 16'-4\"",
+   "master": false,
+   "model_index": 6,
+   "attached_to": null,
+   "entered_from": "outside"
+  },
+  {
+   "id": "bedroom_1",
+   "type": "bedroom",
+   "label": "Master Bedroom",
+   "x": 0.0,
+   "y": 5.2578,
+   "width": 3.1241999999999996,
+   "depth": 5.1053999999999995,
+   "area": 15.950290679999997,
+   "clear": [
+    0.2286,
+    5.3721,
+    3.0670499999999996,
+    10.134599999999999
+   ],
+   "clear_width": 2.8384499999999995,
+   "clear_depth": 4.762499999999999,
+   "carpet_area": 13.518118124999996,
+   "size_label": "9'-4\" x 15'-7\"",
+   "master": true,
+   "model_index": 0,
+   "attached_to": null,
+   "entered_from": "living_1"
+  },
+  {
+   "id": "bedroom_2",
+   "type": "bedroom",
+   "label": "Bedroom 2",
+   "x": 5.638799999999999,
+   "y": 5.2578,
+   "width": 4.0386,
+   "depth": 3.2004,
+   "area": 12.92513544,
+   "clear": [
+    5.695949999999999,
+    5.31495,
+    9.448799999999999,
+    8.40105
+   ],
+   "clear_width": 3.7528499999999996,
+   "clear_depth": 3.0861,
+   "carpet_area": 11.581670384999999,
+   "size_label": "12'-4\" x 10'-2\"",
+   "master": false,
+   "model_index": 2,
+   "attached_to": null,
+   "entered_from": "living_1"
+  },
+  {
+   "id": "bedroom_3",
+   "type": "bedroom",
+   "label": "Bedroom 3",
+   "x": 3.1241999999999996,
+   "y": 5.2578,
+   "width": 2.5145999999999993,
+   "depth": 5.1053999999999995,
+   "area": 12.838038839999996,
+   "clear": [
+    3.1813499999999997,
+    5.31495,
+    5.581649999999999,
+    10.134599999999999
+   ],
+   "clear_width": 2.400299999999999,
+   "clear_depth": 4.819649999999999,
+   "carpet_area": 11.568605894999994,
+   "size_label": "7'-10\" x 15'-10\"",
+   "master": false,
+   "model_index": 1,
+   "attached_to": null,
+   "entered_from": "living_1"
+  },
+  {
+   "id": "kitchen_1",
+   "type": "kitchen",
+   "label": "Kitchen",
+   "x": 6.934199999999999,
+   "y": 0.0,
+   "width": 2.7432,
+   "depth": 3.7337999999999996,
+   "area": 10.242560159999998,
+   "clear": [
+    6.991349999999999,
+    0.2286,
+    9.448799999999999,
+    3.6766499999999995
+   ],
+   "clear_width": 2.4574499999999997,
+   "clear_depth": 3.4480499999999994,
+   "carpet_area": 8.473410472499998,
+   "size_label": "8'-1\" x 11'-4\"",
+   "master": false,
+   "model_index": 5,
+   "attached_to": null,
+   "entered_from": "living_1"
+  },
+  {
+   "id": "bathroom_1",
+   "type": "bathroom",
+   "label": "Bath",
+   "x": 7.010399999999999,
+   "y": 8.4582,
+   "width": 2.667,
+   "depth": 1.9049999999999994,
+   "area": 5.080634999999998,
+   "clear": [
+    7.067549999999999,
+    8.51535,
+    9.448799999999999,
+    10.134599999999999
+   ],
+   "clear_width": 2.3812499999999996,
+   "clear_depth": 1.6192499999999992,
+   "carpet_area": 3.8558390624999976,
+   "size_label": "7'-10\" x 5'-4\"",
+   "master": false,
+   "model_index": 3,
+   "attached_to": "bedroom_2",
+   "entered_from": "bedroom_2"
+  },
+  {
+   "id": "bathroom_2",
+   "type": "bathroom",
+   "label": "Common Bath",
+   "x": 6.934199999999999,
+   "y": 3.7337999999999996,
+   "width": 2.7432,
+   "depth": 1.524,
+   "area": 4.1806368,
+   "clear": [
+    6.991349999999999,
+    3.7909499999999996,
+    9.448799999999999,
+    5.2006499999999996
+   ],
+   "clear_width": 2.4574499999999997,
+   "clear_depth": 1.4097,
+   "carpet_area": 3.4642672649999993,
+   "size_label": "8'-1\" x 4'-8\"",
+   "master": false,
+   "model_index": 4,
+   "attached_to": null,
+   "entered_from": "living_1"
+  },
+  {
+   "id": "balcony_1",
+   "type": "balcony",
+   "label": "Balcony 1",
+   "x": 0.0,
+   "y": 2.8193999999999995,
+   "width": 1.7525999999999997,
+   "depth": 2.4384,
+   "area": 4.27353984,
+   "clear": [
+    0.1016,
+    2.9336999999999995,
+    1.6382999999999996,
+    5.1434999999999995
+   ],
+   "clear_width": 1.5366999999999997,
+   "clear_depth": 2.2098,
+   "carpet_area": 3.3957996599999993,
+   "size_label": "5'-0\" x 7'-3\"",
+   "master": false,
+   "model_index": 7,
+   "attached_to": null,
+   "entered_from": "bedroom_1"
+  },
+  {
+   "id": "balcony_2",
+   "type": "balcony",
+   "label": "Balcony 2",
+   "x": 0.0,
+   "y": 0.0,
+   "width": 1.7525999999999997,
+   "depth": 2.8193999999999995,
+   "area": 4.941280439999998,
+   "clear": [
+    0.1016,
+    0.1016,
+    1.6382999999999996,
+    2.7050999999999994
+   ],
+   "clear_width": 1.5366999999999997,
+   "clear_depth": 2.6034999999999995,
+   "carpet_area": 4.000798449999999,
+   "size_label": "5'-0\" x 8'-6\"",
+   "master": false,
+   "model_index": 8,
+   "attached_to": null,
+   "entered_from": "living_1"
+  },
+  {
+   "id": "storage_1",
+   "type": "storage",
+   "label": "Store",
+   "x": 5.638799999999999,
+   "y": 8.4582,
+   "width": 1.3716,
+   "depth": 1.9049999999999994,
+   "area": 2.612897999999999,
+   "clear": [
+    5.695949999999999,
+    8.51535,
+    6.953249999999999,
+    10.134599999999999
+   ],
+   "clear_width": 1.2572999999999999,
+   "clear_depth": 1.6192499999999992,
+   "carpet_area": 2.0358830249999986,
+   "size_label": "4'-2\" x 5'-4\"",
+   "master": false,
+   "model_index": 9,
+   "attached_to": null,
+   "entered_from": "bedroom_2"
+  }
+ ],
+ "doors": [
+  {
+   "type": "entrance",
+   "orientation": "h",
+   "position": 0.0,
+   "start": 5.41025,
+   "end": 6.477049999999999,
+   "width": 1.0667999999999997,
+   "thickness": 0.2286,
+   "hinge": [
+    6.477049999999999,
+    0.2286
+   ],
+   "leaf": [
+    6.477049999999999,
+    1.2953999999999997
+   ],
+   "closed": [
+    5.41025,
+    0.2286
+   ],
+   "swing": [
+    90.0,
+    180.0
+   ],
+   "room": "living_1",
+   "from": "outside"
+  },
+  {
+   "type": "door",
+   "orientation": "h",
+   "position": 5.2578,
+   "start": 2.0526499999999994,
+   "end": 2.9670499999999995,
+   "width": 0.9144000000000001,
+   "thickness": 0.1143,
+   "hinge": [
+    2.9670499999999995,
+    5.31495
+   ],
+   "leaf": [
+    2.9670499999999995,
+    6.22935
+   ],
+   "closed": [
+    2.0526499999999994,
+    5.31495
+   ],
+   "swing": [
+    90.0,
+    180.0
+   ],
+   "room": "bedroom_1",
+   "from": "living_1"
+  },
+  {
+   "type": "door",
+   "orientation": "h",
+   "position": 5.2578,
+   "start": 5.795949999999999,
+   "end": 6.710349999999998,
+   "width": 0.9143999999999997,
+   "thickness": 0.1143,
+   "hinge": [
+    5.795949999999999,
+    5.31495
+   ],
+   "leaf": [
+    5.795949999999999,
+    6.229349999999999
+   ],
+   "closed": [
+    6.710349999999998,
+    5.31495
+   ],
+   "swing": [
+    0.0,
+    90.0
+   ],
+   "room": "bedroom_2",
+   "from": "living_1"
+  },
+  {
+   "type": "door",
+   "orientation": "h",
+   "position": 5.2578,
+   "start": 3.2813499999999998,
+   "end": 4.195749999999999,
+   "width": 0.9143999999999997,
+   "thickness": 0.1143,
+   "hinge": [
+    3.2813499999999998,
+    5.31495
+   ],
+   "leaf": [
+    3.2813499999999998,
+    6.229349999999999
+   ],
+   "closed": [
+    4.195749999999999,
+    5.31495
+   ],
+   "swing": [
+    0.0,
+    90.0
+   ],
+   "room": "bedroom_3",
+   "from": "living_1"
+  },
+  {
+   "type": "door",
+   "orientation": "v",
+   "position": 6.934199999999999,
+   "start": 2.6622499999999993,
+   "end": 3.5766499999999994,
+   "width": 0.9144000000000001,
+   "thickness": 0.1143,
+   "hinge": [
+    6.991349999999999,
+    3.5766499999999994
+   ],
+   "leaf": [
+    7.905749999999999,
+    3.5766499999999994
+   ],
+   "closed": [
+    6.991349999999999,
+    2.6622499999999993
+   ],
+   "swing": [
+    270.0,
+    360.0
+   ],
+   "room": "kitchen_1",
+   "from": "living_1"
+  },
+  {
+   "type": "door",
+   "orientation": "h",
+   "position": 5.2578,
+   "start": 0.5048249999999999,
+   "end": 1.419225,
+   "width": 0.9144000000000001,
+   "thickness": 0.2286,
+   "hinge": [
+    0.5048249999999999,
+    5.1434999999999995
+   ],
+   "leaf": [
+    0.5048249999999999,
+    4.229099999999999
+   ],
+   "closed": [
+    1.419225,
+    5.1434999999999995
+   ],
+   "swing": [
+    270.0,
+    360.0
+   ],
+   "room": "balcony_1",
+   "from": "bedroom_1"
+  },
+  {
+   "type": "door",
+   "orientation": "v",
+   "position": 1.7525999999999997,
+   "start": 1.0382249999999995,
+   "end": 1.9526249999999994,
+   "width": 0.9143999999999999,
+   "thickness": 0.2286,
+   "hinge": [
+    1.6382999999999996,
+    1.0382249999999995
+   ],
+   "leaf": [
+    0.7238999999999998,
+    1.0382249999999995
+   ],
+   "closed": [
+    1.6382999999999996,
+    1.9526249999999994
+   ],
+   "swing": [
+    90.0,
+    180.0
+   ],
+   "room": "balcony_2",
+   "from": "living_1"
+  },
+  {
+   "type": "door",
+   "orientation": "h",
+   "position": 8.4582,
+   "start": 5.795949999999999,
+   "end": 6.557949999999998,
+   "width": 0.7619999999999996,
+   "thickness": 0.1143,
+   "hinge": [
+    5.795949999999999,
+    8.51535
+   ],
+   "leaf": [
+    5.795949999999999,
+    9.277349999999998
+   ],
+   "closed": [
+    6.557949999999998,
+    8.51535
+   ],
+   "swing": [
+    0.0,
+    90.0
+   ],
+   "room": "storage_1",
+   "from": "bedroom_2"
+  },
+  {
+   "type": "door",
+   "orientation": "h",
+   "position": 8.4582,
+   "start": 7.1675499999999985,
+   "end": 7.929549999999999,
+   "width": 0.7620000000000005,
+   "thickness": 0.1143,
+   "hinge": [
+    7.1675499999999985,
+    8.51535
+   ],
+   "leaf": [
+    7.1675499999999985,
+    9.27735
+   ],
+   "closed": [
+    7.929549999999999,
+    8.51535
+   ],
+   "swing": [
+    0.0,
+    90.0
+   ],
+   "room": "bathroom_1",
+   "from": "bedroom_2"
+  },
+  {
+   "type": "door",
+   "orientation": "v",
+   "position": 6.934199999999999,
+   "start": 3.8909499999999997,
+   "end": 4.65295,
+   "width": 0.762,
+   "thickness": 0.1143,
+   "hinge": [
+    6.991349999999999,
+    3.8909499999999997
+   ],
+   "leaf": [
+    7.753349999999999,
+    3.8909499999999997
+   ],
+   "closed": [
+    6.991349999999999,
+    4.65295
+   ],
+   "swing": [
+    0.0,
+    90.0
+   ],
+   "room": "bathroom_2",
+   "from": "living_1"
+  }
+ ],
+ "windows": [
+  {
+   "room": "living_1",
+   "orientation": "h",
+   "position": 0.0,
+   "start": 2.735,
+   "end": 4.535,
+   "width": 1.8,
+   "rect": [
+    2.735,
+    0.0,
+    1.8000000000000003,
+    0.2286
+   ]
+  },
+  {
+   "room": "bedroom_1",
+   "orientation": "v",
+   "position": 0.0,
+   "start": 6.974774999999999,
+   "end": 8.474775,
+   "width": 1.5,
+   "rect": [
+    0.0,
+    6.974774999999999,
+    0.2286,
+    1.5
+   ]
+  },
+  {
+   "room": "bedroom_2",
+   "orientation": "v",
+   "position": 9.677399999999999,
+   "start": 6.108,
+   "end": 7.608,
+   "width": 1.5,
+   "rect": [
+    9.448799999999999,
+    6.108,
+    0.2286,
+    1.5
+   ]
+  },
+  {
+   "room": "bedroom_3",
+   "orientation": "h",
+   "position": 10.363199999999999,
+   "start": 3.6315,
+   "end": 5.1315,
+   "width": 1.5,
+   "rect": [
+    3.6315,
+    10.134599999999999,
+    1.5,
+    0.2286
+   ]
+  },
+  {
+   "room": "kitchen_1",
+   "orientation": "v",
+   "position": 9.677399999999999,
+   "start": 1.3526249999999997,
+   "end": 2.5526249999999995,
+   "width": 1.2,
+   "rect": [
+    9.448799999999999,
+    1.3526249999999997,
+    0.2286,
+    1.1999999999999997
+   ]
+  },
+  {
+   "room": "bathroom_1",
+   "orientation": "h",
+   "position": 10.363199999999999,
+   "start": 7.958174999999998,
+   "end": 8.558174999999999,
+   "width": 0.6,
+   "rect": [
+    7.958174999999998,
+    10.134599999999999,
+    0.6000000000000005,
+    0.2286
+   ]
+  },
+  {
+   "room": "bathroom_2",
+   "orientation": "v",
+   "position": 9.677399999999999,
+   "start": 4.1958,
+   "end": 4.7958,
+   "width": 0.6,
+   "rect": [
+    9.448799999999999,
+    4.1958,
+    0.2286,
+    0.5999999999999996
+   ]
+  }
+ ],
+ "walls": [
+  {
+   "kind": "exterior",
+   "rect": [
+    1.6382999999999999,
+    0.0,
+    0.2286,
+    1.0382249999999995
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    1.6382999999999999,
+    1.9526249999999994,
+    0.2286,
+    3.305175
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    0.0,
+    2.7051,
+    1.7525999999999997,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    0.0,
+    5.1434999999999995,
+    0.5048249999999999,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    1.419225,
+    5.1434999999999995,
+    0.6334249999999995,
+    0.2286
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    2.9670499999999995,
+    5.2006499999999996,
+    0.31430000000000025,
+    0.1143
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    4.195749999999999,
+    5.2006499999999996,
+    1.6001999999999992,
+    0.1143
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.710349999999998,
+    5.2006499999999996,
+    2.9670500000000004,
+    0.1143
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.87705,
+    0.0,
+    0.1143,
+    2.6622499999999993
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.87705,
+    3.5766499999999994,
+    0.1143,
+    0.31430000000000025
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.87705,
+    4.65295,
+    0.1143,
+    0.6048499999999999
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    1.7525999999999997,
+    0.0,
+    0.9824000000000002,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    4.535,
+    0.0,
+    0.8752499999999994,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    6.477049999999999,
+    0.0,
+    3.2003499999999994,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    9.448799999999999,
+    0.0,
+    0.2286,
+    1.3526249999999997
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    9.448799999999999,
+    2.5526249999999995,
+    0.2286,
+    1.6431750000000007
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    9.448799999999999,
+    4.7958,
+    0.2286,
+    1.3121999999999998
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    9.448799999999999,
+    7.608,
+    0.2286,
+    2.7551999999999994
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.934199999999999,
+    3.67665,
+    2.7432,
+    0.1143
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    0.0,
+    5.2578,
+    0.2286,
+    1.7169749999999997
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    0.0,
+    8.474775,
+    0.2286,
+    1.8884249999999998
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    3.06705,
+    5.2578,
+    0.1143,
+    5.1053999999999995
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    0.0,
+    10.134599999999999,
+    3.6315,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    5.1315,
+    10.134599999999999,
+    2.826674999999998,
+    0.2286
+   ]
+  },
+  {
+   "kind": "exterior",
+   "rect": [
+    8.558174999999999,
+    10.134599999999999,
+    1.1192250000000001,
+    0.2286
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    5.58165,
+    5.2578,
+    0.1143,
+    5.1053999999999995
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    5.638799999999999,
+    8.40105,
+    0.15714999999999968,
+    0.1143
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.557949999999998,
+    8.40105,
+    0.6096000000000004,
+    0.1143
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    7.929549999999999,
+    8.40105,
+    1.7478499999999997,
+    0.1143
+   ]
+  },
+  {
+   "kind": "interior",
+   "rect": [
+    6.95325,
+    8.4582,
+    0.1143,
+    1.9049999999999994
+   ]
+  },
+  {
+   "kind": "railing",
+   "rect": [
+    0.0,
+    0.0,
+    0.1016,
+    2.8193999999999995
+   ]
+  },
+  {
+   "kind": "railing",
+   "rect": [
+    0.0,
+    0.0,
+    1.7525999999999997,
+    0.1016
+   ]
+  },
+  {
+   "kind": "railing",
+   "rect": [
+    0.0,
+    2.8193999999999995,
+    0.1016,
+    2.4384
+   ]
+  }
+ ],
+ "checks": [
+  {
+   "id": "minimum_sizes",
+   "label": "Rooms meet minimum sizes (NBC 2016)",
+   "passed": true,
+   "detail": "All rooms meet the minimum area and width."
+  },
+  {
+   "id": "reachable",
+   "label": "Every room can be reached from the entrance",
+   "passed": true,
+   "detail": "Every room has a door on a route from the main entrance."
+  },
+  {
+   "id": "bedroom_privacy",
+   "label": "Bedrooms open off the hall or a passage",
+   "passed": true,
+   "detail": "No bedroom is entered through another room."
+  },
+  {
+   "id": "kitchen_living",
+   "label": "Kitchen opens onto the living / dining area",
+   "passed": true,
+   "detail": "The kitchen is next to and opens onto the dining area."
+  },
+  {
+   "id": "bathrooms",
+   "label": "A common bathroom opens off the hall or a passage",
+   "passed": true,
+   "detail": "1 common and 1 attached bathroom."
+  },
+  {
+   "id": "daylight",
+   "label": "Living room, bedrooms and kitchen get daylight",
+   "passed": true,
+   "detail": "Every habitable room has a window on an outside wall or a balcony door."
+  },
+  {
+   "id": "balconies",
+   "label": "Balconies are on the outside of the building",
+   "passed": true,
+   "detail": "Every balcony is on an outside wall."
+  },
+  {
+   "id": "entrance",
+   "label": "Main entrance on the front of the house",
+   "passed": true,
+   "detail": "The main door opens from the front into the living area."
+  },
+  {
+   "id": "no_overlaps",
+   "label": "Rooms fill the building without overlaps or gaps",
+   "passed": true,
+   "detail": "Rooms tile the floor exactly - no overlaps, no wasted space."
+  }
+ ],
+ "metrics": {
+  "built_up_area": 100.28883167999997,
+  "carpet_area": 86.80510864749998,
+  "circulation_area": 0,
+  "efficiency": 0.8655511006896197,
+  "plot_area": 100.28883167999997,
+  "plot_coverage": 1.0,
+  "score": 374.84795756146883
+ },
+ "planner": {
+  "start": "zoned template",
+  "issues": [],
+  "score": 374.84795756146883,
+  "score_breakdown": {
+   "area": 0.6,
+   "model": 71.5,
+   "proportions": 227.7,
+   "access": 75.0
+  }
+ },
+ "requirements": {
+  "kitchens": 1,
+  "living_rooms": 1,
+  "bedrooms": 3,
+  "bathrooms": 2,
+  "balconies": 2,
+  "storages": 1
+ },
+ "plot": null,
+ "variant": 0,
+ "title": "3 BHK",
+ "model": {
+  "rooms": [
+   {
+    "id": "bedroom_1",
+    "type": "bedroom",
+    "label": "Master Bedroom",
+    "raw": [
+     0.8226448893547058,
+     0.5450854897499084,
+     0.3075387477874756,
+     0.2935965061187744
+    ],
+    "solved": [
+     0.9226449131965637,
+     0.4450854957103729,
+     0.3075387477874756,
+     0.2935965061187744
+    ]
+   },
+   {
+    "id": "bedroom_3",
+    "type": "bedroom",
+    "label": "Bedroom 3",
+    "raw": [
+     0.48468321561813354,
+     0.6823758482933044,
+     0.30185770988464355,
+     0.28202876448631287
+    ],
+    "solved": [
+     0.48468321561813354,
+     0.9223758578300476,
+     0.30185770988464355,
+     0.28202876448631287
+    ]
+   },
+   {
+    "id": "bedroom_2",
+    "type": "bedroom",
+    "label": "Bedroom 2",
+    "raw": [
+     0.16367609798908234,
+     0.672603964805603,
+     0.2999936044216156,
+     0.29991409182548523
+    ],
+    "solved": [
+     0.16367609798908234,
+     0.9126039743423462,
+     0.2999936044216156,
+     0.29991409182548523
+    ]
+   },
+   {
+    "id": "bathroom_1",
+    "type": "bathroom",
+    "label": "Bath",
+    "raw": [
+     0.4525763690471649,
+     0.4197321832180023,
+     0.1521274447441101,
+     0.13202038407325745
+    ],
+    "solved": [
+     0.8626449108123779,
+     0.232277050614357,
+     0.1521274447441101,
+     0.13202038407325745
+    ]
+   },
+   {
+    "id": "bathroom_2",
+    "type": "bathroom",
+    "label": "Common Bath",
+    "raw": [
+     0.5040530562400818,
+     0.6999289393424988,
+     0.12781748175621033,
+     0.13988842070102692
+    ],
+    "solved": [
+     0.2836760878562927,
+     0.6927027106285095,
+     0.12781748175621033,
+     0.13988842070102692
+    ]
+   },
+   {
+    "id": "kitchen_1",
+    "type": "kitchen",
+    "label": "Kitchen",
+    "raw": [
+     0.6312350630760193,
+     0.38064515590667725,
+     0.207672119140625,
+     0.18708302080631256
+    ],
+    "solved": [
+     0.3667164146900177,
+     0.48747438192367554,
+     0.207672119140625,
+     0.18708302080631256
+    ]
+   },
+   {
+    "id": "living_1",
+    "type": "living",
+    "label": "Living / Dining",
+    "raw": [
+     0.4867164194583893,
+     0.3672630488872528,
+     0.6551977396011353,
+     0.5333396196365356
+    ],
+    "solved": [
+     0.2467164248228073,
+     0.12726305425167084,
+     0.6551977396011353,
+     0.5333396196365356
+    ]
+   },
+   {
+    "id": "balcony_1",
+    "type": "balcony",
+    "label": "Balcony 1",
+    "raw": [
+     0.8225023746490479,
+     0.6844913959503174,
+     0.1424652636051178,
+     0.1444377452135086
+    ],
+    "solved": [
+     0.9825024008750916,
+     0.6844913959503174,
+     0.1424652636051178,
+     0.1444377452135086
+    ]
+   },
+   {
+    "id": "balcony_2",
+    "type": "balcony",
+    "label": "Balcony 2",
+    "raw": [
+     0.13190330564975739,
+     0.6882787942886353,
+     0.12754997611045837,
+     0.11708007007837296
+    ],
+    "solved": [
+     -0.1446574330329895,
+     0.24726305902004242,
+     0.12754997611045837,
+     0.11708007007837296
+    ]
+   },
+   {
+    "id": "storage_1",
+    "type": "storage",
+    "label": "Store",
+    "raw": [
+     0.5408265590667725,
+     0.4867528975009918,
+     0.10335825383663177,
+     0.09809108823537827
+    ],
+    "solved": [
+     0.5408265590667725,
+     0.4867528975009918,
+     0.10335825383663177,
+     0.09809108823537827
+    ]
+   },
+   {
+    "id": "front_door",
+    "type": "front_door",
+    "label": "Entrance",
+    "raw": [
+     0.4595338702201843,
+     0.1953863501548767,
+     0.06046203896403313,
+     0.017185010015964508
+    ],
+    "solved": [
+     -0.108382448554039,
+     0.12726305425167084,
+     0.054999999701976776,
+     0.04500000178813934
+    ]
+   }
+  ],
+  "layout_style": 0.207,
+  "front_side": "left",
+  "raw_overlap_rate": 0.3090909090909091,
+  "solved_overlap_rate": 0.0,
+  "rooms_moved_by_solver": 10,
+  "solver_checks": {
+   "no_staircase": true,
+   "no_overlaps": true,
+   "front_door_on_exterior": true,
+   "front_door_near_living": true,
+   "kitchen_adjacent_to_living": true,
+   "balconies_on_exterior": true,
+   "ensuite_bathrooms_adjacent": true,
+   "living_room_not_oversized": true
+  }
+ },
+ "cost": {
+  "currency": "INR",
+  "year": 2026,
+  "quality": "standard",
+  "built_up_sqft": 1079,
+  "total": 2374898,
+  "tiers": {
+   "basic": {
+    "label": "Basic",
+    "description": "Ceramic tiles, standard sanitary and electrical fittings, distemper paint.",
+    "rate_per_sqft": 1600,
+    "total": 1727198,
+    "low": 1554478,
+    "high": 1899918
+   },
+   "standard": {
+    "label": "Standard",
+    "description": "Vitrified tiles, branded fittings, emulsion paint, modular kitchen platform.",
+    "rate_per_sqft": 2200,
+    "total": 2374898,
+    "low": 2137408,
+    "high": 2612387
+   },
+   "premium": {
+    "label": "Premium",
+    "description": "Granite or wooden flooring, premium fittings, false ceilings, designer finishes.",
+    "rate_per_sqft": 3200,
+    "total": 3454397,
+    "low": 3108957,
+    "high": 3799836
+   }
+  },
+  "breakdown": [
+   {
+    "item": "Steel",
+    "percent": 24.6,
+    "amount": 584225
+   },
+   {
+    "item": "Cement",
+    "percent": 16.4,
+    "amount": 389483
+   },
+   {
+    "item": "Sand",
+    "percent": 12.3,
+    "amount": 292112
+   },
+   {
+    "item": "Aggregate",
+    "percent": 7.4,
+    "amount": 175742
+   },
+   {
+    "item": "Tiles and flooring",
+    "percent": 8.0,
+    "amount": 189992
+   },
+   {
+    "item": "Electrical",
+    "percent": 6.8,
+    "amount": 161493
+   },
+   {
+    "item": "Plumbing",
+    "percent": 5.5,
+    "amount": 130619
+   },
+   {
+    "item": "Bricks",
+    "percent": 4.4,
+    "amount": 104496
+   },
+   {
+    "item": "Paint",
+    "percent": 4.1,
+    "amount": 97371
+   },
+   {
+    "item": "Sanitary fittings",
+    "percent": 4.1,
+    "amount": 97371
+   },
+   {
+    "item": "Doors",
+    "percent": 3.4,
+    "amount": 80747
+   },
+   {
+    "item": "Windows",
+    "percent": 3.0,
+    "amount": 71247
+   }
+  ],
+  "quantities": [
+   {
+    "item": "Cement",
+    "quantity": 432,
+    "unit": "bags (50 kg)"
+   },
+   {
+    "item": "Steel",
+    "quantity": 4318,
+    "unit": "kg"
+   }
+  ],
+  "note": "Indicative rates for a single-storey RCC-framed house with brick walls, per sq ft of built-up area. Actual costs depend on the city, site conditions and specification - replace these rates with local contractor quotes."
+ }
+}

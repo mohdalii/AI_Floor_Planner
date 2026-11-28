@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
-ROOT = Path(".")
+ROOT = Path(__file__).resolve().parents[3]
 
 TRAIN_PATH = ROOT / "dataset" / "geometry_v2_training" / "train.json"
 VAL_PATH = ROOT / "dataset" / "geometry_v2_training" / "val.json"

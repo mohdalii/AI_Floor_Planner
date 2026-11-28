@@ -1,733 +1,571 @@
 """
-CAD-style architectural floor plan renderer.
+CAD-style floor plan drawing.
 
-Takes the dict returned by python/app/ml/predict.py's generate_floor_plan()
-and renders it as a black-and-white architectural line drawing instead of
-flat colored rectangles: a merged wall network (thick exterior / thin
-interior, shared walls drawn exactly once), door openings with swing-arc
-symbols at each rule-engine adjacency, room labels, per-room dimension
-strings, overall building dimension lines, and simple furniture/fixture
-glyphs per room type.
-
-Wall/door/dimension engine adapted from an initial prototype; furniture
-icons adapted from a second prototype built in parallel with a different
-emphasis - see the project's commit history for both originals.
+Draws a plan produced by the space planner (app.planner.builder) as a
+black-and-white architectural drawing: solid walls, door leaves with
+swing arcs, windows, balcony railings, room names with clear sizes in
+feet and inches, overall dimension lines and simple furniture. Furniture
+is placed per room so that it stays clear of every door swing.
 """
 
 from __future__ import annotations
 
+import io
 import math
-import sys
 from pathlib import Path
 
 import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt
-from matplotlib.patches import Arc, Circle, Ellipse, FancyBboxPatch, Rectangle
-from matplotlib.lines import Line2D
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Arc, Circle, Ellipse, FancyBboxPatch, Rectangle  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[3]
-SOLVER_DIR = ROOT / "python" / "app" / "training"
-if str(SOLVER_DIR) not in sys.path:
-    sys.path.insert(0, str(SOLVER_DIR))
-
-from geometry._layout._solver import _build_attach_map  # noqa: E402
-
-# --------------------------------------------------------------------------
-# Config / constants
-# --------------------------------------------------------------------------
-
-EXT_WALL_T = 0.20    # exterior wall thickness (m)
-INT_WALL_T = 0.10    # interior wall thickness (m)
-DOOR_W = 0.90        # standard door width (m)
-WALL_SNAP = 0.08     # tolerance for clustering coincident wall lines (m)
-MERGE_TOL = 0.06     # tolerance for merging touching intervals along a wall line (m)
-CORNER_CLEAR = 0.28  # keep interior doors this far from a wall corner/junction (m)
-EXT_CORNER_CLEAR = 0.5  # keep the front door this far from a building corner (m)
-
-TYPE_LABELS = {
-    0: "BEDROOM",
-    1: "BATHROOM",
-    2: "KITCHEN",
-    3: "LIVING ROOM",
-    4: "BALCONY",
-    5: "STORAGE",
-    7: "ENTRY",
-}
-
-FURN_FILL = "#f4f4f4"
-FURN_COLOR = "#555555"
 M_TO_FT = 3.2808399
-
-
-# --------------------------------------------------------------------------
-# Small geometry helpers
-# --------------------------------------------------------------------------
-
-def merge_intervals(intervals, tol):
-    if not intervals:
-        return []
-    intervals = sorted(intervals)
-    merged = [list(intervals[0])]
-    for s, e in intervals[1:]:
-        if s <= merged[-1][1] + tol:
-            merged[-1][1] = max(merged[-1][1], e)
-        else:
-            merged.append([s, e])
-    return [tuple(iv) for iv in merged]
-
-
-def cluster_coords(values, tol):
-    if not values:
-        return []
-    values = sorted(values)
-    clusters = [[values[0]]]
-    for v in values[1:]:
-        if v - clusters[-1][-1] <= tol:
-            clusters[-1].append(v)
-        else:
-            clusters.append([v])
-    return [(sum(c) / len(c), c) for c in clusters]
+SQFT = 10.7639
+INK = "black"
+FURN_FILL = "#f4f4f4"
+FURN_LW = 0.8
 
 
 def feet_inches(m):
-    total_in = m * M_TO_FT * 12.0
-    feet = int(total_in // 12)
-    inches = round(total_in - feet * 12)
-    if inches >= 12:
-        inches -= 12
-        feet += 1
+    total_in = round(m * M_TO_FT * 12.0)
+    feet, inches = divmod(total_in, 12)
     return f"{feet}'-{inches}\""
 
 
-def fit_fontsize(text, box_w_m, box_h_m, pts_per_m, max_fs, min_fs,
-                  frac_w=0.86, char_w_factor=0.58, height_frac=1.0):
+def _fit_fontsize(text, box_w, box_h, pts_per_m, max_fs, min_fs, frac_w=0.86, height_frac=1.0):
     if not text:
         return min_fs
-    fs_w = (box_w_m * frac_w * pts_per_m) / max(1, len(text)) / char_w_factor
-    fs_h = box_h_m * height_frac * pts_per_m
+    fs_w = (box_w * frac_w * pts_per_m) / max(1, len(text)) / 0.58
+    fs_h = box_h * height_frac * pts_per_m
     return max(min_fs, min(max_fs, fs_w, fs_h))
 
 
 # --------------------------------------------------------------------------
-# Load real-world room data from a generate_floor_plan() result
+# Furniture placement
 # --------------------------------------------------------------------------
 
-def _bbox(boxes):
-    """Tight (x0, y0, width, height) of a set of (cx, cy, w, h) boxes."""
-    x0 = min(float(b[0] - b[2] / 2) for b in boxes)
-    x1 = max(float(b[0] + b[2] / 2) for b in boxes)
-    y0 = min(float(b[1] - b[3] / 2) for b in boxes)
-    y1 = max(float(b[1] + b[3] / 2) for b in boxes)
-    return x0, y0, max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+def _overlaps(a, b):
+    return min(a[2], b[2]) - max(a[0], b[0]) > 1e-6 and min(a[3], b[3]) - max(a[1], b[1]) > 1e-6
 
 
-def _real_rooms_from_result(result, use_raw=False):
-    """Convert a generate_floor_plan() result dict into real-world-meter
-    room dicts plus the rule-engine adjacency map, without touching the
-    solver's normalized representation anywhere else in the project.
-
-    plot_width_m/plot_depth_m (estimate_plot_dimensions_m in predict.py)
-    are the real-world size of the *solved* rooms' tight bounding box, so
-    they fix one meters-per-unit scale. That scale is applied to whichever
-    boxes are drawn, cropped to their own bounding box - rooms keep their
-    true size and the dimension lines match the reported plot.
-    """
-    plot_W = float(result["plot_width_m"])
-    plot_D = float(result["plot_depth_m"])
-    boxes = result["raw_boxes"] if use_raw else result["solved_boxes"]
-    rooms = result["rooms"]
-
-    bbox_x0, bbox_y0, bbox_w, bbox_h = _bbox(boxes)
-    _, _, solved_w, solved_h = _bbox(result["solved_boxes"])
-
-    W = bbox_w * plot_W / solved_w
-    D = bbox_h * plot_D / solved_h
-
-    real_rooms = {}
-    for i, r in enumerate(rooms):
-        cx = (float(boxes[i][0]) - bbox_x0) / bbox_w * W
-        cy = (float(boxes[i][1]) - bbox_y0) / bbox_h * D
-        w = float(boxes[i][2]) / bbox_w * W
-        h = float(boxes[i][3]) / bbox_h * D
-        real_rooms[i] = {
-            "index": i,
-            "type": r["type"],
-            "type_id": r["type_id"],
-            "room_index": r["room_index"],
-            "cx": cx, "cy": cy, "w": w, "h": h,
-            "x1": cx - w / 2, "x2": cx + w / 2,
-            "y1": cy - h / 2, "y2": cy + h / 2,
-        }
-
-    import torch
-    room_types = torch.tensor([r["type_id"] for r in rooms], dtype=torch.long)
-    ids = list(range(len(rooms)))
-    attach_map = _build_attach_map(boxes, room_types, ids)
-
-    return W, D, real_rooms, attach_map
-
-
-# --------------------------------------------------------------------------
-# Wall network construction
-# --------------------------------------------------------------------------
-
-class WallSegment:
-    __slots__ = ("orientation", "coord", "start", "end", "thickness", "cuts")
-
-    def __init__(self, orientation, coord, start, end, thickness):
-        self.orientation = orientation  # 'v' or 'h'
-        self.coord = coord
-        self.start = start
-        self.end = end
-        self.thickness = thickness
-        self.cuts = []  # list of (gap_start, gap_end, inward_dx, inward_dy)
-
-
-def build_interior_walls(real_rooms, W, D):
-    v_edges = []  # (x, y1, y2)
-    h_edges = []  # (y, x1, x2)
-    for r in real_rooms.values():
-        if r["type_id"] == 7:
-            continue  # front_door is a door marker, not a walled room
-        for x in (r["x1"], r["x2"]):
-            if WALL_SNAP < x < W - WALL_SNAP:
-                v_edges.append((x, r["y1"], r["y2"]))
-        for y in (r["y1"], r["y2"]):
-            if WALL_SNAP < y < D - WALL_SNAP:
-                h_edges.append((y, r["x1"], r["x2"]))
-
-    segments = []
-
-    for rep, _ in cluster_coords([e[0] for e in v_edges], WALL_SNAP):
-        ivs = [(y1, y2) for (x, y1, y2) in v_edges if abs(x - rep) <= WALL_SNAP]
-        for s, e in merge_intervals(ivs, MERGE_TOL):
-            if e - s > 1e-6:
-                segments.append(WallSegment("v", rep, s, e, INT_WALL_T))
-
-    for rep, _ in cluster_coords([e[0] for e in h_edges], WALL_SNAP):
-        ivs = [(x1, x2) for (y, x1, x2) in h_edges if abs(y - rep) <= WALL_SNAP]
-        for s, e in merge_intervals(ivs, MERGE_TOL):
-            if e - s > 1e-6:
-                segments.append(WallSegment("h", rep, s, e, INT_WALL_T))
-
-    return segments
-
-
-def build_exterior_walls(W, D):
-    return [
-        WallSegment("v", 0.0, 0.0, D, EXT_WALL_T),
-        WallSegment("v", W, 0.0, D, EXT_WALL_T),
-        WallSegment("h", 0.0, 0.0, W, EXT_WALL_T),
-        WallSegment("h", D, 0.0, W, EXT_WALL_T),
-    ]
-
-
-def find_segment(segments, orientation, coord, at):
-    best = None
-    best_d = None
-    for seg in segments:
-        if seg.orientation != orientation:
+def _door_keepouts(plan):
+    """Squares swept by door leaves, plus a strip in front of openings."""
+    zones = []
+    for d in plan["doors"]:
+        if d["type"] == "opening":
             continue
-        if abs(seg.coord - coord) > WALL_SNAP:
-            continue
-        if seg.start - 1e-6 <= at <= seg.end + 1e-6:
-            d = abs(seg.coord - coord)
-            if best is None or d < best_d:
-                best, best_d = seg, d
-    return best
+        xs = [d["hinge"][0], d["leaf"][0], d["closed"][0]]
+        ys = [d["hinge"][1], d["leaf"][1], d["closed"][1]]
+        zones.append((min(xs) - 0.1, min(ys) - 0.1, max(xs) + 0.1, max(ys) + 0.1))
+    return zones
 
 
-def shared_edge(a, b):
-    candidates = []
-    for xa, xb in ((a["x2"], b["x1"]), (a["x1"], b["x2"])):
-        gap = abs(xa - xb)
-        ov_s, ov_e = max(a["y1"], b["y1"]), min(a["y2"], b["y2"])
-        if gap <= WALL_SNAP and ov_e - ov_s > 1e-3:
-            candidates.append(("v", (xa + xb) / 2, ov_s, ov_e, gap))
-    for ya, yb in ((a["y2"], b["y1"]), (a["y1"], b["y2"])):
-        gap = abs(ya - yb)
-        ov_s, ov_e = max(a["x1"], b["x1"]), min(a["x2"], b["x2"])
-        if gap <= WALL_SNAP and ov_e - ov_s > 1e-3:
-            candidates.append(("h", (ya + yb) / 2, ov_s, ov_e, gap))
-    if not candidates:
+def _free(rect, room, keepouts, taken):
+    x0, y0, x1, y1 = room
+    if rect[0] < x0 - 1e-6 or rect[1] < y0 - 1e-6 or rect[2] > x1 + 1e-6 or rect[3] > y1 + 1e-6:
+        return False
+    return not any(_overlaps(rect, k) for k in keepouts) and not any(_overlaps(rect, t) for t in taken)
+
+
+def _along_wall(room, side, length, depth, offset_frac=0.5, gap=0.05):
+    """Rectangle of length x depth placed against one wall of the room."""
+    x0, y0, x1, y1 = room
+    if side in ("bottom", "top"):
+        span = x1 - x0 - 2 * gap - length
+        if span < -1e-6:
+            return None
+        sx = x0 + gap + max(span, 0) * offset_frac
+        if side == "bottom":
+            return (sx, y0 + gap, sx + length, y0 + gap + depth)
+        return (sx, y1 - gap - depth, sx + length, y1 - gap)
+    span = y1 - y0 - 2 * gap - length
+    if span < -1e-6:
         return None
-    candidates.sort(key=lambda c: c[4])
-    o, c, s, e, _ = candidates[0]
-    return o, c, s, e
+    sy = y0 + gap + max(span, 0) * offset_frac
+    if side == "left":
+        return (x0 + gap, sy, x0 + gap + depth, sy + length)
+    return (x1 - gap - depth, sy, x1 - gap, sy + length)
 
 
-def add_door_cut(seg, gap_center, gap_half, inward_pt):
-    gs = max(seg.start + 0.02, gap_center - gap_half)
-    ge = min(seg.end - 0.02, gap_center + gap_half)
-    if ge - gs < 0.3:
-        return
-    if seg.orientation == "v":
-        idx = 1.0 if inward_pt[0] >= seg.coord else -1.0
-        seg.cuts.append((gs, ge, idx, 0.0))
+def _door_sides(room, plan, room_id):
+    """Which walls of the room have its doors on them."""
+    x0, y0, x1, y1 = room
+    sides = set()
+    for d in plan["doors"]:
+        if room_id not in (d["room"], d["from"]):
+            continue
+        p = d["position"]
+        if d["orientation"] == "h":
+            sides.add("bottom" if abs(p - y0) < abs(p - y1) else "top")
+        else:
+            sides.add("left" if abs(p - x0) < abs(p - x1) else "right")
+    return sides
+
+
+OPPOSITE = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
+
+
+def _wall_order(sides_with_doors):
+    order = []
+    for s in sides_with_doors:
+        if OPPOSITE[s] not in sides_with_doors:
+            order.append(OPPOSITE[s])
+    for s in ("top", "left", "right", "bottom"):
+        if s not in order and s not in sides_with_doors:
+            order.append(s)
+    for s in ("top", "left", "right", "bottom"):
+        if s not in order:
+            order.append(s)
+    return order
+
+
+def _draw_rect(ax, r, fill=FURN_FILL, lw=FURN_LW, z=3):
+    ax.add_patch(Rectangle((r[0], r[1]), r[2] - r[0], r[3] - r[1],
+                           facecolor=fill, edgecolor=INK, lw=lw, zorder=z))
+
+
+def _bed(ax, room, walls, keepouts, master):
+    bw, bl = (1.6, 2.0) if master else (1.35, 1.95)
+    for side in walls:
+        for frac in (0.5, 0.2, 0.8):
+            vertical = side in ("top", "bottom")
+            r = _along_wall(room, side, bw, bl, frac)
+            if r is None or not _free(r, room, keepouts, []):
+                continue
+            # leave walking space at the foot of the bed
+            foot = (room[3] - room[1]) if vertical else (room[2] - room[0])
+            if foot - bl < 0.55:
+                continue
+            _draw_rect(ax, r)
+            x0, y0, x1, y1 = r
+            if side == "top":
+                pil = [(x0 + 0.08, y1 - 0.38, (x1 - x0) / 2 - 0.12, 0.28), ((x0 + x1) / 2 + 0.04, y1 - 0.38, (x1 - x0) / 2 - 0.12, 0.28)]
+                fold = ("h", y0 + (y1 - y0) * 0.4)
+            elif side == "bottom":
+                pil = [(x0 + 0.08, y0 + 0.1, (x1 - x0) / 2 - 0.12, 0.28), ((x0 + x1) / 2 + 0.04, y0 + 0.1, (x1 - x0) / 2 - 0.12, 0.28)]
+                fold = ("h", y0 + (y1 - y0) * 0.6)
+            elif side == "left":
+                pil = [(x0 + 0.1, y0 + 0.08, 0.28, (y1 - y0) / 2 - 0.12), (x0 + 0.1, (y0 + y1) / 2 + 0.04, 0.28, (y1 - y0) / 2 - 0.12)]
+                fold = ("v", x0 + (x1 - x0) * 0.6)
+            else:
+                pil = [(x1 - 0.38, y0 + 0.08, 0.28, (y1 - y0) / 2 - 0.12), (x1 - 0.38, (y0 + y1) / 2 + 0.04, 0.28, (y1 - y0) / 2 - 0.12)]
+                fold = ("v", x0 + (x1 - x0) * 0.4)
+            for px, py, pw, ph in pil:
+                ax.add_patch(Rectangle((px, py), pw, ph, facecolor="white", edgecolor=INK, lw=0.6, zorder=3.2))
+            if fold[0] == "h":
+                ax.plot([x0, x1], [fold[1], fold[1]], color=INK, lw=0.6, zorder=3.2)
+            else:
+                ax.plot([fold[1], fold[1]], [y0, y1], color=INK, lw=0.6, zorder=3.2)
+            # bedside table
+            if vertical:
+                nx0 = x1 + 0.08
+                ny = y1 - 0.45 if side == "top" else y0
+                t = (nx0, ny, nx0 + 0.45, ny + 0.45)
+            else:
+                ny0 = y1 + 0.08
+                nx = x0 if side == "left" else x1 - 0.45
+                t = (nx, ny0, nx + 0.45, ny0 + 0.45)
+            if _free(t, room, keepouts, [r]):
+                _draw_rect(ax, t, fill="white", lw=0.6)
+            return r
+    return None
+
+
+def _wardrobe(ax, room, walls, keepouts, taken):
+    for side in walls[1:]:
+        for frac in (0.0, 1.0, 0.5):
+            vertical = side in ("top", "bottom")
+            r = _along_wall(room, side, 1.5, 0.6, frac)
+            if r and _free(r, room, keepouts, taken):
+                _draw_rect(ax, r, fill="white")
+                x0, y0, x1, y1 = r
+                # shutter line parallel to the wall
+                if vertical:
+                    ax.plot([x0, x1], [(y0 + y1) / 2] * 2, color=INK, lw=0.5, zorder=3.1)
+                else:
+                    ax.plot([(x0 + x1) / 2] * 2, [y0, y1], color=INK, lw=0.5, zorder=3.1)
+                return r
+    return None
+
+
+def _living(ax, room, walls, keepouts, kitchen_center):
+    x0, y0, x1, y1 = room
+    taken = []
+    long_x = (x1 - x0) >= (y1 - y0)
+    # dining half is the half closer to the kitchen
+    if kitchen_center and (x1 - x0) * (y1 - y0) > 14:
+        if long_x:
+            mid = (x0 + x1) / 2
+            near_low = abs(kitchen_center[0] - x0) < abs(kitchen_center[0] - x1)
+            dining = (x0, y0, mid, y1) if near_low else (mid, y0, x1, y1)
+            lounge = (mid, y0, x1, y1) if near_low else (x0, y0, mid, y1)
+            open_side = "left" if near_low else "right"
+        else:
+            mid = (y0 + y1) / 2
+            near_low = abs(kitchen_center[1] - y0) < abs(kitchen_center[1] - y1)
+            dining = (x0, y0, x1, mid) if near_low else (x0, mid, x1, y1)
+            lounge = (x0, mid, x1, y1) if near_low else (x0, y0, x1, mid)
+            open_side = "bottom" if near_low else "top"
+        _dining_table(ax, dining, keepouts, taken)
     else:
-        idy = 1.0 if inward_pt[1] >= seg.coord else -1.0
-        seg.cuts.append((gs, ge, 0.0, idy))
+        lounge, open_side = room, None
+
+    for side in walls:
+        if side == open_side:
+            continue  # the sofa goes against a real wall, not the dining side
+        vertical = side in ("top", "bottom")
+        span = (lounge[2] - lounge[0]) if vertical else (lounge[3] - lounge[1])
+        length = min(2.2, span - 0.3)
+        if length < 1.4:
+            continue
+        for frac in (0.5, 0.0, 1.0):
+            r = _along_wall(lounge, side, length, 0.85, frac)
+            if r is None or not _free(r, room, keepouts, taken):
+                continue
+            _draw_rect(ax, r)
+            sx0, sy0, sx1, sy1 = r
+            for k in (1, 2):
+                if vertical:
+                    xx = sx0 + (sx1 - sx0) * k / 3
+                    ax.plot([xx, xx], [sy0, sy1], color=INK, lw=0.5, zorder=3.1)
+                else:
+                    yy = sy0 + (sy1 - sy0) * k / 3
+                    ax.plot([sx0, sx1], [yy, yy], color=INK, lw=0.5, zorder=3.1)
+            taken.append(r)
+            # coffee table in front of the sofa
+            if side == "top":
+                t = ((sx0 + sx1) / 2 - 0.5, sy0 - 0.95, (sx0 + sx1) / 2 + 0.5, sy0 - 0.4)
+            elif side == "bottom":
+                t = ((sx0 + sx1) / 2 - 0.5, sy1 + 0.4, (sx0 + sx1) / 2 + 0.5, sy1 + 0.95)
+            elif side == "left":
+                t = (sx1 + 0.4, (sy0 + sy1) / 2 - 0.5, sx1 + 0.95, (sy0 + sy1) / 2 + 0.5)
+            else:
+                t = (sx0 - 0.95, (sy0 + sy1) / 2 - 0.5, sx0 - 0.4, (sy0 + sy1) / 2 + 0.5)
+            if _free(t, room, keepouts, taken):
+                _draw_rect(ax, t, fill="white")
+            return
+    return
 
 
-def place_interior_doors(segments, real_rooms, attach_map):
-    for src_idx, tgt_idx in attach_map.items():
-        a = real_rooms.get(src_idx)
-        b = real_rooms.get(tgt_idx)
-        if a is None or b is None:
-            continue
-        if a["type_id"] == 7 or b["type_id"] == 7:
-            continue  # front door handled separately (exterior wall)
-        edge = shared_edge(a, b)
-        if edge is None:
-            continue
-        o, c, s, e = edge
-        seg = find_segment(segments, o, c, (s + e) / 2)
-        if seg is None:
-            continue
-        lo, hi = seg.start + CORNER_CLEAR, seg.end - CORNER_CLEAR
-        if hi <= lo:
-            lo, hi = seg.start, seg.end
-        mid = min(max((s + e) / 2, lo), hi)
-        gap_half = min(DOOR_W, (seg.end - seg.start) * 0.7) / 2
-        add_door_cut(seg, mid, gap_half, (b["cx"], b["cy"]))
-
-
-def place_front_door(ext_segments, real_rooms, W, D):
-    for r in real_rooms.values():
-        if r["type_id"] != 7:
-            continue
-        cx, cy = r["cx"], r["cy"]
-        dists = {"left": cx, "right": W - cx, "bottom": cy, "top": D - cy}
-        side = min(dists, key=dists.get)
-        center_pt = (W / 2, D / 2)
-        gap_half = max(DOOR_W, r["w"] if side in ("bottom", "top") else r["h"]) / 2
-        gap_half = min(gap_half, DOOR_W)
-        if side in ("left", "right"):
-            coord = 0.0 if side == "left" else W
-            seg = next(s for s in ext_segments if s.orientation == "v" and abs(s.coord - coord) < 1e-6)
-            lo, hi = seg.start + EXT_CORNER_CLEAR, seg.end - EXT_CORNER_CLEAR
-            mid = min(max(cy, lo), hi)
-            add_door_cut(seg, mid, gap_half, center_pt)
+def _dining_table(ax, area, keepouts, taken):
+    x0, y0, x1, y1 = area
+    long_x = (x1 - x0) >= (y1 - y0)
+    tw, th = (1.5, 0.9) if long_x else (0.9, 1.5)
+    if (x1 - x0) < tw + 1.2 or (y1 - y0) < th + 1.2:
+        tw, th = (1.2, 0.8) if long_x else (0.8, 1.2)
+    for fx, fy in ((0.5, 0.5), (0.5, 0.35), (0.5, 0.65), (0.35, 0.5), (0.65, 0.5), (0.5, 0.25), (0.5, 0.75)):
+        cx, cy = x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy
+        outer = (cx - tw / 2 - 0.55, cy - th / 2 - 0.55, cx + tw / 2 + 0.55, cy + th / 2 + 0.55)
+        if _free(outer, area, keepouts, taken):
+            break
+    else:
+        return
+    table = (cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2)
+    _draw_rect(ax, table, fill="white")
+    chairs = []
+    n = 3 if max(tw, th) >= 1.5 else 2
+    for k in range(n):
+        if long_x:
+            px = table[0] + (k + 0.5) * tw / n - 0.2
+            chairs += [(px, table[3] + 0.08, px + 0.4, table[3] + 0.48), (px, table[1] - 0.48, px + 0.4, table[1] - 0.08)]
         else:
-            coord = 0.0 if side == "bottom" else D
-            seg = next(s for s in ext_segments if s.orientation == "h" and abs(s.coord - coord) < 1e-6)
-            lo, hi = seg.start + EXT_CORNER_CLEAR, seg.end - EXT_CORNER_CLEAR
-            mid = min(max(cx, lo), hi)
-            add_door_cut(seg, mid, gap_half, center_pt)
+            py = table[1] + (k + 0.5) * th / n - 0.2
+            chairs += [(table[2] + 0.08, py, table[2] + 0.48, py + 0.4), (table[0] - 0.48, py, table[0] - 0.08, py + 0.4)]
+    for c in chairs:
+        _draw_rect(ax, c, lw=0.6)
+    taken.append(outer)
+
+
+def _kitchen(ax, room, door_sides, keepouts):
+    x0, y0, x1, y1 = room
+    sides = sorted(("top", "bottom", "left", "right"),
+                   key=lambda s: (s in door_sides, -((x1 - x0) if s in ("top", "bottom") else (y1 - y0))))
+    for side in sides:
+        vertical = side in ("top", "bottom")
+        length = ((x1 - x0) if vertical else (y1 - y0)) - 0.1
+        for shrink in (0.0, 0.6, 1.0):
+            run = length - shrink
+            if run < 1.2:
+                break
+            for frac in (0.0, 1.0):
+                r = _along_wall(room, side, run, 0.6, frac)
+                if r is None or not _free(r, room, keepouts, []):
+                    continue
+                _draw_rect(ax, r)
+                cx0, cy0, cx1, cy1 = r
+                # hob: four burners near one end, sink near the other
+                if vertical:
+                    bx, by = cx0 + min(0.45, run * 0.25), (cy0 + cy1) / 2
+                    sx, sy, sw, sh = cx1 - min(0.9, run * 0.45), cy0 + 0.12, 0.55, 0.36
+                else:
+                    bx, by = (cx0 + cx1) / 2, cy0 + min(0.45, run * 0.25)
+                    sx, sy, sw, sh = cx0 + 0.12, cy1 - min(0.9, run * 0.45), 0.36, 0.55
+                for dx in (-0.12, 0.12):
+                    for dy in (-0.12, 0.12):
+                        ax.add_patch(Circle((bx + dx, by + dy), 0.07, facecolor="white", edgecolor=INK, lw=0.6, zorder=3.2))
+                ax.add_patch(FancyBboxPatch((sx, sy), sw, sh, boxstyle="round,pad=0,rounding_size=0.05",
+                                            facecolor="white", edgecolor=INK, lw=0.6, zorder=3.2))
+                return
+
+
+def _bathroom(ax, room, door_sides, keepouts):
+    x0, y0, x1, y1 = room
+    taken = []
+    # WC on a wall without a door, as far from the door as possible
+    for side in _wall_order(door_sides):
+        for frac in (1.0, 0.0, 0.5):
+            vertical = side in ("top", "bottom")
+            r = _along_wall(room, side, 0.42, 0.65, frac)
+            if r is None or not _free(r, room, keepouts, taken):
+                continue
+            wx0, wy0, wx1, wy1 = r
+            if side == "top":
+                tank = (wx0, wy1 - 0.18, wx1, wy1)
+                bowl = ((wx0 + wx1) / 2, wy0 + 0.25, wx1 - wx0 - 0.04, 0.42)
+            elif side == "bottom":
+                tank = (wx0, wy0, wx1, wy0 + 0.18)
+                bowl = ((wx0 + wx1) / 2, wy1 - 0.25, wx1 - wx0 - 0.04, 0.42)
+            elif side == "left":
+                tank = (wx0, wy0, wx0 + 0.18, wy1)
+                bowl = (wx1 - 0.25, (wy0 + wy1) / 2, 0.42, wy1 - wy0 - 0.04)
+            else:
+                tank = (wx1 - 0.18, wy0, wx1, wy1)
+                bowl = (wx0 + 0.25, (wy0 + wy1) / 2, 0.42, wy1 - wy0 - 0.04)
+            _draw_rect(ax, tank)
+            ax.add_patch(Ellipse((bowl[0], bowl[1]), bowl[2], bowl[3], facecolor="white", edgecolor=INK, lw=0.7, zorder=3.1))
+            taken.append(r)
+            break
+        if taken:
+            break
+    # wash basin
+    for side in _wall_order(door_sides)[::-1]:
+        for frac in (0.5, 0.0, 1.0):
+            vertical = side in ("top", "bottom")
+            r = _along_wall(room, side, 0.5, 0.4, frac)
+            if r and _free(r, room, keepouts, taken):
+                ax.add_patch(FancyBboxPatch((r[0], r[1]), r[2] - r[0], r[3] - r[1],
+                                            boxstyle="round,pad=0,rounding_size=0.08",
+                                            facecolor="white", edgecolor=INK, lw=0.7, zorder=3.1))
+                ax.add_patch(Circle(((r[0] + r[2]) / 2, (r[1] + r[3]) / 2), 0.04, facecolor=INK, zorder=3.2))
+                return
+
+
+def _storage(ax, room, door_sides, keepouts):
+    for side in _wall_order(door_sides):
+        vertical = side in ("top", "bottom")
+        length = ((room[2] - room[0]) if vertical else (room[3] - room[1])) - 0.1
+        r = _along_wall(room, side, length, 0.4)
+        if r and length > 0.5 and _free(r, room, keepouts, []):
+            _draw_rect(ax, r, fill="white", lw=0.7)
+            for k in range(1, 4):
+                if vertical:
+                    xx = r[0] + (r[2] - r[0]) * k / 4
+                    ax.plot([xx, xx], [r[1], r[3]], color=INK, lw=0.4, zorder=3.1)
+                else:
+                    yy = r[1] + (r[3] - r[1]) * k / 4
+                    ax.plot([r[0], r[2]], [yy, yy], color=INK, lw=0.4, zorder=3.1)
+            return
+
+
+def _tiles(ax, room, step=0.3):
+    x0, y0, x1, y1 = room
+    x = x0 + step
+    while x < x1 - 1e-6:
+        ax.plot([x, x], [y0, y1], color="#d0d0d0", lw=0.3, zorder=1)
+        x += step
+    y = y0 + step
+    while y < y1 - 1e-6:
+        ax.plot([x0, x1], [y, y], color="#d0d0d0", lw=0.3, zorder=1)
+        y += step
+
+
+def draw_furniture(ax, plan):
+    keepouts = _door_keepouts(plan)
+    kitchen = next((r for r in plan["rooms"] if r["type"] == "kitchen"), None)
+    kitchen_center = None
+    if kitchen:
+        kitchen_center = (kitchen["x"] + kitchen["width"] / 2, kitchen["y"] + kitchen["depth"] / 2)
+    for r in plan["rooms"]:
+        room = tuple(r["clear"])
+        sides = _door_sides(room, plan, r["id"])
+        walls = _wall_order(sides)
+        if r["type"] == "bedroom":
+            bed = _bed(ax, room, walls, keepouts, r["master"])
+            _wardrobe(ax, room, walls, keepouts, [bed] if bed else [])
+        elif r["type"] == "living":
+            _living(ax, room, walls, keepouts, kitchen_center)
+        elif r["type"] == "kitchen":
+            _kitchen(ax, room, sides, keepouts)
+        elif r["type"] == "bathroom":
+            _tiles(ax, room)
+            _bathroom(ax, room, sides, keepouts)
+        elif r["type"] == "storage":
+            _storage(ax, room, sides, keepouts)
 
 
 # --------------------------------------------------------------------------
-# Wall + door drawing
+# Walls, doors, windows
 # --------------------------------------------------------------------------
 
-def draw_wall_segment(ax, seg):
-    t = seg.thickness
-    cuts = sorted(seg.cuts)
-    pieces = []
-    cur = seg.start
-    for gs, ge, _, _ in cuts:
-        if gs > cur:
-            pieces.append((cur, gs))
-        cur = max(cur, ge)
-    if cur < seg.end:
-        pieces.append((cur, seg.end))
-    if not pieces:
-        pieces = [(seg.start, seg.end)]
+def draw_walls(ax, plan):
+    for wall in plan["walls"]:
+        x, y, w, h = wall["rect"]
+        if wall["kind"] == "railing":
+            ax.add_patch(Rectangle((x, y), w, h, facecolor="white", edgecolor=INK, lw=0.8, zorder=5))
+        else:
+            ax.add_patch(Rectangle((x, y), w, h, facecolor=INK, edgecolor=INK, lw=0, zorder=5))
 
-    for s, e in pieces:
-        pad_s = t / 2 if abs(s - seg.start) < 1e-6 else 0.0
-        pad_e = t / 2 if abs(e - seg.end) < 1e-6 else 0.0
-        s2, e2 = s - pad_s, e + pad_e
-        if e2 - s2 <= 1e-6:
+
+def draw_windows(ax, plan):
+    for win in plan["windows"]:
+        x, y, w, h = win["rect"]
+        ax.add_patch(Rectangle((x, y), w, h, facecolor="white", edgecolor=INK, lw=0.8, zorder=6))
+        if win["orientation"] == "h":
+            ax.plot([x, x + w], [y + h / 2, y + h / 2], color=INK, lw=0.6, zorder=6.1)
+        else:
+            ax.plot([x + w / 2, x + w / 2], [y, y + h], color=INK, lw=0.6, zorder=6.1)
+
+
+def draw_doors(ax, plan):
+    for d in plan["doors"]:
+        if d["type"] == "opening":
             continue
-        if seg.orientation == "v":
-            xy = (seg.coord - t / 2, s2)
-            w, h = t, e2 - s2
-        else:
-            xy = (s2, seg.coord - t / 2)
-            w, h = e2 - s2, t
-        ax.add_patch(Rectangle(xy, w, h, facecolor="black", edgecolor="black",
-                                linewidth=0, zorder=5))
-
-
-def draw_door_symbol(ax, seg):
-    for gs, ge, idx, idy in seg.cuts:
-        width = ge - gs
-        if width <= 0:
-            continue
-        if seg.orientation == "v":
-            hinge = (seg.coord, gs)
-            d = (0.0, 1.0)
-            n = (idx, 0.0)
-        else:
-            hinge = (gs, seg.coord)
-            d = (1.0, 0.0)
-            n = (0.0, idy)
-
-        leaf_end = (hinge[0] + n[0] * width, hinge[1] + n[1] * width)
-        ax.add_line(Line2D([hinge[0], leaf_end[0]], [hinge[1], leaf_end[1]],
-                            color="black", linewidth=1.1, zorder=6))
-
-        ang_d = math.degrees(math.atan2(d[1], d[0]))
-        ang_n = math.degrees(math.atan2(n[1], n[0]))
-        diff = (ang_d - ang_n) % 360
-        if abs(diff - 90) < 1:
-            t1, t2 = ang_n, ang_n + 90
-        else:
-            t1, t2 = ang_n - 90, ang_n
-        arc = Arc(hinge, width * 2, width * 2, angle=0, theta1=t1, theta2=t2,
-                  color="black", linewidth=0.9, zorder=6)
-        ax.add_patch(arc)
+        hx, hy = d["hinge"]
+        lx, ly = d["leaf"]
+        lw = 1.6 if d["type"] == "entrance" else 1.1
+        ax.add_line(Line2D([hx, lx], [hy, ly], color=INK, lw=lw, zorder=6))
+        ax.add_patch(Arc((hx, hy), 2 * d["width"], 2 * d["width"], theta1=d["swing"][0],
+                         theta2=d["swing"][1], color=INK, lw=0.7, zorder=6))
 
 
 # --------------------------------------------------------------------------
-# Furniture icons (per-room, real-world meters)
+# Labels and dimensions
 # --------------------------------------------------------------------------
 
-def draw_bed(ax, x1, y1, x2, y2, margin):
-    rw, rh = x2 - x1, y2 - y1
-    if rw < 1.4 or rh < 1.4:
-        return
-    against_top = rh >= rw
-    bw = min(1.6, rw - 2 * margin)
-    bh = min(2.05, rh - 2 * margin)
-    if bw <= 0.4 or bh <= 0.4:
-        return
-    bx1 = x1 + (rw - bw) / 2
-    by1 = y1 + margin if against_top else y1 + (rh - bh) / 2
-    bx2 = bx1 + bw
-
-    ax.add_patch(Rectangle((bx1, by1), bw, bh, facecolor=FURN_FILL,
-                            edgecolor="black", lw=1.0, zorder=3))
-    ax.plot([bx1, bx2], [by1, by1], color="black", lw=2.2, zorder=3.1)
-    pw, ph = bw * 0.40, bh * 0.15
-    gap = bw * 0.08
-    px = bx1 + (bw - 2 * pw - gap) / 2
-    py = by1 + bh * 0.07
-    ax.add_patch(Rectangle((px, py), pw, ph, facecolor="white",
-                            edgecolor="black", lw=0.7, zorder=3.2))
-    ax.add_patch(Rectangle((px + pw + gap, py), pw, ph, facecolor="white",
-                            edgecolor="black", lw=0.7, zorder=3.2))
-    fold_y = by1 + bh * 0.60
-    ax.plot([bx1, bx2], [fold_y, fold_y], color="black", lw=0.7, zorder=3.2)
-    available_right = (x2 - margin) - bx2
-    ns = min(0.45, available_right - 0.1)
-    if ns > 0.2:
-        nx = bx2 + 0.08
-        ax.add_patch(Rectangle((nx, by1), ns, ns, facecolor="white",
-                                edgecolor="black", lw=0.7, zorder=3.1))
-
-
-def draw_living(ax, x1, y1, x2, y2, margin):
-    rw, rh = x2 - x1, y2 - y1
-    if rw < 2.0 or rh < 2.0:
-        return
-    depth = min(0.72, rh * 0.28)
-    arm1_w = min(rw * 0.55, 3.2)
-    sx1 = x1 + margin
-    sy2 = y2 - margin
-    sy1 = sy2 - depth
-    sx2 = sx1 + arm1_w
-    ax.add_patch(Rectangle((sx1, sy1), arm1_w, depth, facecolor=FURN_FILL,
-                            edgecolor="black", lw=1.0, zorder=3))
-    for i in range(1, 3):
-        cx = sx1 + arm1_w * i / 3
-        ax.plot([cx, cx], [sy1, sy2], color="black", lw=0.6, zorder=3.1)
-
-    arm2_h = min(rh * 0.42, 2.0)
-    a2x1 = x1 + margin
-    a2x2 = a2x1 + depth
-    a2y2 = sy1
-    a2y1 = a2y2 - arm2_h
-    if a2y1 > y1 + margin and a2x2 < sx2:
-        ax.add_patch(Rectangle((a2x1, a2y1), depth, arm2_h, facecolor=FURN_FILL,
-                                edgecolor="black", lw=1.0, zorder=3))
-
-    tw, th = min(1.0, rw * 0.22), min(0.55, rh * 0.18)
-    tx = sx1 + depth + 0.35
-    ty = sy1 - th - 0.35
-    if tx + tw < x2 - margin and ty > y1 + margin + arm2_h * 0.2:
-        ax.add_patch(Rectangle((tx, ty), tw, th, facecolor="white",
-                                edgecolor="black", lw=1.0, zorder=3))
-
-
-def draw_kitchen(ax, x1, y1, x2, y2, margin):
-    rw, rh = x2 - x1, y2 - y1
-    if rw < 1.1 or rh < 1.1:
-        return
-    depth = min(0.62, rh * 0.35, rw * 0.35)
-    if depth < 0.28:
-        return
-    cx1, cx2 = x1 + margin, x2 - margin
-    cy2 = y2 - margin
-    cy1 = cy2 - depth
-    ax.add_patch(Rectangle((cx1, cy1), cx2 - cx1, depth, facecolor=FURN_FILL,
-                            edgecolor="black", lw=1.0, zorder=3))
-    cw = cx2 - cx1
-    r = min(depth, cw) * 0.085
-    stove_cx = cx1 + cw * 0.22
-    stove_cy = (cy1 + cy2) / 2
-    if r > 0.02:
-        for dx in (-r * 1.5, r * 1.5):
-            for dy in (-r * 1.5, r * 1.5):
-                ax.add_patch(Circle((stove_cx + dx, stove_cy + dy), r,
-                                     facecolor="white", edgecolor="black",
-                                     lw=0.7, zorder=3.2))
-    sink_w, sink_h = cw * 0.28, depth * 0.55
-    sink_x = cx1 + cw * 0.68 - sink_w / 2
-    sink_y = (cy1 + cy2) / 2 - sink_h / 2
-    if sink_w > 0.1 and sink_h > 0.1:
-        ax.add_patch(FancyBboxPatch((sink_x, sink_y), sink_w, sink_h,
-                                     boxstyle=f"round,pad=0,rounding_size={min(sink_w, sink_h) * 0.2}",
-                                     facecolor="white", edgecolor="black",
-                                     lw=0.7, zorder=3.2))
-        ax.add_patch(Circle((sink_x + sink_w * 0.5, sink_y + sink_h + 0.03), 0.02,
-                             facecolor="black", edgecolor="black", zorder=3.3))
-
-
-def draw_bathroom_fixtures(ax, x1, y1, x2, y2, margin):
-    rw, rh = x2 - x1, y2 - y1
-    if rw < 0.9 or rh < 0.9:
-        return
-    tw, td = min(0.42, rw * 0.4), min(0.62, rh * 0.45)
-    tox = x2 - margin - tw
-    toy = y1 + margin
-    tank_h = td * 0.28
-    ax.add_patch(Rectangle((tox, toy), tw, tank_h, facecolor=FURN_FILL,
-                            edgecolor="black", lw=0.9, zorder=3))
-    bowl_cy = toy + tank_h + (td - tank_h) * 0.5
-    ax.add_patch(Ellipse((tox + tw / 2, bowl_cy), tw * 0.82, (td - tank_h) * 0.95,
-                          facecolor="white", edgecolor="black", lw=0.9, zorder=3.1))
-
-    sw, sd = min(0.5, rw * 0.4), min(0.34, rh * 0.3)
-    if rw - tw - 2 * margin - 0.15 > sw:
-        sx = x1 + margin
-        sy = y1 + margin
-        ax.add_patch(FancyBboxPatch((sx, sy), sw, sd,
-                                     boxstyle=f"round,pad=0,rounding_size={min(sw, sd) * 0.3}",
-                                     facecolor="white", edgecolor="black",
-                                     lw=0.9, zorder=3.1))
-        ax.add_patch(Circle((sx + sw / 2, sy + sd / 2), min(sw, sd) * 0.12,
-                             facecolor="black", zorder=3.2))
-
-
-def draw_storage_shelf(ax, x1, y1, x2, y2, margin):
-    rw, rh = x2 - x1, y2 - y1
-    if rw < 0.6 or rh < 0.6:
-        return
-    depth = min(0.35, rw * 0.3)
-    sx1, sx2 = x1 + margin, x2 - margin
-    sy1 = y1 + margin
-    sy2 = sy1 + depth
-    if sy2 >= y2 - margin:
-        return
-    ax.add_patch(Rectangle((sx1, sy1), sx2 - sx1, depth, facecolor="white",
-                            edgecolor="black", lw=0.8, zorder=3))
-    for i in range(1, 4):
-        xx = sx1 + (sx2 - sx1) * i / 4
-        ax.plot([xx, xx], [sy1, sy2], color="black", lw=0.5, zorder=3.1)
-
-
-def draw_furniture(ax, room):
-    t = room["type_id"]
-    x1, y1, x2, y2 = room["x1"], room["y1"], room["x2"], room["y2"]
-    margin = INT_WALL_T / 2 + 0.12
-    if t == 0:
-        draw_bed(ax, x1, y1, x2, y2, margin)
-    elif t == 1:
-        draw_bathroom_fixtures(ax, x1, y1, x2, y2, margin)
-    elif t == 2:
-        draw_kitchen(ax, x1, y1, x2, y2, margin)
-    elif t == 3:
-        draw_living(ax, x1, y1, x2, y2, margin)
-    elif t == 5:
-        draw_storage_shelf(ax, x1, y1, x2, y2, margin)
-    # balcony (4): left plain (railing would double up with the exterior wall
-    # already drawn there for a small room, and reads as clutter at this scale)
-
-
-# --------------------------------------------------------------------------
-# Labels + dimensions
-# --------------------------------------------------------------------------
-
-def draw_room_labels(ax, real_rooms, pts_per_m):
-    bedroom_ids = [r["index"] for r in real_rooms.values() if r["type_id"] == 0]
-    master_id = None
-    if bedroom_ids:
-        master_id = max(bedroom_ids, key=lambda i: real_rooms[i]["w"] * real_rooms[i]["h"])
-
-    counts = {}
-    for r in real_rooms.values():
-        counts[r["type_id"]] = counts.get(r["type_id"], 0) + 1
-
-    for r in real_rooms.values():
-        if r["type_id"] == 7:
-            continue
-
-        if r["index"] == master_id:
-            label = "MASTER BEDROOM"
+def draw_labels(ax, plan, pts_per_m):
+    halo = dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="none", alpha=0.85)
+    for r in plan["rooms"]:
+        x0, y0, x1, y1 = r["clear"]
+        w, h = x1 - x0, y1 - y0
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        label = r["label"].upper()
+        size = r["size_label"]
+        label_fs = _fit_fontsize(label, w, h, pts_per_m, 11, 4.5, height_frac=0.28)
+        size_fs = _fit_fontsize(size, w, h, pts_per_m, 8, 4.0, height_frac=0.16)
+        show_size = r["type"] != "passage" and w > 0.9 and h > 0.9
+        if show_size:
+            gap = 1.5 / pts_per_m
+            ax.text(cx, cy + gap + label_fs * 0.55 / pts_per_m, label, ha="center", va="center",
+                    fontsize=label_fs, fontweight="bold", zorder=8, bbox=halo)
+            ax.text(cx, cy - gap - size_fs * 0.55 / pts_per_m, size, ha="center", va="center",
+                    fontsize=size_fs, color="#333333", zorder=8, bbox=halo)
         else:
-            label = TYPE_LABELS.get(r["type_id"], r["type"].upper())
-            if counts.get(r["type_id"], 1) > 1:
-                label = f"{label} {r['room_index'] + 1}"
-
-        dim_text = f"{feet_inches(r['w'])} x {feet_inches(r['h'])}"
-        w_m, h_m = r["w"], r["h"]
-        cx, cy = r["cx"], r["cy"]
-
-        label_fs = fit_fontsize(label, w_m, h_m, pts_per_m, max_fs=12.5, min_fs=5.0, height_frac=0.30)
-        dim_fs = fit_fontsize(dim_text, w_m, h_m, pts_per_m, max_fs=8.5, min_fs=4.2, height_frac=0.16)
-
-        draw_label = label_fs >= 4.6
-        draw_dims = dim_fs >= 4.0 and h_m > 0.9 and w_m > 0.9
-
-        halo = dict(boxstyle="square,pad=0.12", facecolor="white", edgecolor="none", alpha=0.88)
-
-        if draw_label and draw_dims:
-            label_h_m = label_fs * 1.15 / pts_per_m
-            dim_h_m = dim_fs * 1.15 / pts_per_m
-            line_gap_m = 2.0 / pts_per_m
-            label_y = cy + label_h_m / 2 + line_gap_m / 2
-            dim_y = cy - dim_h_m / 2 - line_gap_m / 2
-            ax.text(cx, label_y, label, ha="center", va="center",
-                    fontsize=label_fs, fontweight="bold", color="black",
-                    family="sans-serif", zorder=8, bbox=halo)
-            ax.text(cx, dim_y, dim_text, ha="center", va="center",
-                    fontsize=dim_fs, color="#333333", family="sans-serif",
-                    zorder=8, bbox=halo)
-        elif draw_label:
-            ax.text(cx, cy, label, ha="center", va="center",
-                    fontsize=label_fs, fontweight="bold", color="black",
-                    family="sans-serif", zorder=8, bbox=halo)
+            rot = 90 if h > w * 1.6 else 0
+            fs = _fit_fontsize(label, h if rot else w, w if rot else h, pts_per_m, 9, 4.0, height_frac=0.5)
+            ax.text(cx, cy, label, ha="center", va="center", fontsize=fs, rotation=rot,
+                    fontweight="bold", zorder=8, bbox=halo)
 
 
-def draw_dim_line(ax, p0, p1, offset_vec, text, tick_size, fontsize):
-    ox, oy = offset_vec
+def _dim_line(ax, p0, p1, offset, text, tick, fontsize):
+    ox, oy = offset
     q0 = (p0[0] + ox, p0[1] + oy)
     q1 = (p1[0] + ox, p1[1] + oy)
-
-    ext_color = "#444444"
-    ax.add_line(Line2D([p0[0], q0[0] + ox * 0.15], [p0[1], q0[1] + oy * 0.15],
-                        color=ext_color, linewidth=0.6, zorder=3))
-    ax.add_line(Line2D([p1[0], q1[0] + ox * 0.15], [p1[1], q1[1] + oy * 0.15],
-                        color=ext_color, linewidth=0.6, zorder=3))
-    ax.add_line(Line2D([q0[0], q1[0]], [q0[1], q1[1]], color="black", linewidth=0.8, zorder=3))
-
+    for p, q in ((p0, q0), (p1, q1)):
+        ax.add_line(Line2D([p[0], q[0] + ox * 0.15], [p[1], q[1] + oy * 0.15], color="#444444", lw=0.6, zorder=3))
+    ax.add_line(Line2D([q0[0], q1[0]], [q0[1], q1[1]], color=INK, lw=0.8, zorder=3))
     dx, dy = q1[0] - q0[0], q1[1] - q0[1]
     length = math.hypot(dx, dy) or 1.0
     ux, uy = dx / length, dy / length
     px, py = -uy, ux
-    for (qx, qy) in (q0, q1):
-        ax.add_line(Line2D(
-            [qx - (ux - px) * tick_size / 2, qx + (ux - px) * tick_size / 2],
-            [qy - (uy - py) * tick_size / 2, qy + (uy - py) * tick_size / 2],
-            color="black", linewidth=1.2, zorder=4))
-
+    for qx, qy in (q0, q1):
+        ax.add_line(Line2D([qx - (ux - px) * tick / 2, qx + (ux - px) * tick / 2],
+                           [qy - (uy - py) * tick / 2, qy + (uy - py) * tick / 2], color=INK, lw=1.2, zorder=4))
     mx, my = (q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2
-    label_ox = px * tick_size * 1.6
-    label_oy = py * tick_size * 1.6
-    rotation = 0 if abs(ux) >= abs(uy) else 90
-    ax.text(mx + label_ox, my + label_oy, text, ha="center", va="center",
-            fontsize=fontsize, rotation=rotation, color="black",
-            family="sans-serif", zorder=4,
+    ax.text(mx + px * tick * 1.8, my + py * tick * 1.8, text, ha="center", va="center",
+            fontsize=fontsize, rotation=0 if abs(ux) >= abs(uy) else 90, zorder=4,
             bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none"))
 
 
-def draw_building_dimensions(ax, W, D, pts_per_m):
+def draw_dimensions(ax, W, D, pts_per_m):
     tick = max(0.08, min(min(W, D) * 0.02, 0.22))
-    fs = max(7.5, min(11, pts_per_m * 0.09))
-    off_w = min(0.9, max(0.5, D * 0.07))
-    off_d = min(0.9, max(0.5, W * 0.07))
-
-    draw_dim_line(ax, (0, 0), (W, 0), (0, -off_w), f"{W:.2f} m", tick, fs)
-    draw_dim_line(ax, (0, 0), (0, D), (-off_d, 0), f"{D:.2f} m", tick, fs)
+    fs = max(7.5, min(10, pts_per_m * 0.09))
+    _dim_line(ax, (0, D), (W, D), (0, 0.75), f"{W:.2f} m  ({feet_inches(W)})", tick, fs)
+    _dim_line(ax, (0, 0), (0, D), (-0.75, 0), f"{D:.2f} m  ({feet_inches(D)})", tick, fs)
 
 
 # --------------------------------------------------------------------------
-# Main render
+# Main entry point
 # --------------------------------------------------------------------------
 
-def render_cad(result, output_path, use_raw=False, title="FLOOR PLAN"):
-    """Render a generate_floor_plan() result as a CAD-style architectural
-    drawing and save it to output_path. Set use_raw=True to render the raw
-    (pre-solver) model prediction instead of the solved layout."""
-    W, D, real_rooms, attach_map = _real_rooms_from_result(result, use_raw=use_raw)
+def render_plan(plan, output=None, title="FLOOR PLAN", subtitle=None, fmt="png", dpi=200):
+    """Draw a plan. Writes to `output` (path) or returns the image bytes."""
+    W, D = plan["building"]["width"], plan["building"]["depth"]
+    site = plan.get("site")
 
-    interior_walls = build_interior_walls(real_rooms, W, D)
-    exterior_walls = build_exterior_walls(W, D)
+    left, bottom = -1.6, -1.6
+    right, top = W + 0.8, D + 1.6
+    if site and site["x"] < 0.01 and site["y"] < 0.01:
+        site = None  # the house fills the plot
+    if site:
+        left = min(left, -site["x"] - 0.6)
+        bottom = min(bottom, -site["y"] - 0.8)
+        right = max(right, site["width"] - site["x"] + 0.6)
+        top = max(top, site["depth"] - site["y"] + 0.6)
 
-    place_interior_doors(interior_walls, real_rooms, attach_map)
-    place_front_door(exterior_walls, real_rooms, W, D)
-
-    pad_left, pad_bottom = 1.5, 1.5
-    pad_right, pad_top = 0.7, 0.7
-    total_w = W + pad_left + pad_right
-    total_h = D + pad_bottom + pad_top
-    target_max_in = 12.5
-    scale = target_max_in / max(total_w, total_h)
-    fig_w = total_w * scale
-    fig_h = total_h * scale
-
-    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+    scale = 12.5 / max(right - left, top - bottom)
+    fig, ax = plt.subplots(figsize=((right - left) * scale, (top - bottom) * scale))
     pts_per_m = scale * 72.0
-
-    ax.set_xlim(-pad_left, W + pad_right)
-    ax.set_ylim(-pad_bottom, D + pad_top)
+    ax.set_xlim(left, right)
+    ax.set_ylim(bottom, top)
     ax.set_aspect("equal")
-    ax.set_facecolor("white")
-    fig.patch.set_facecolor("white")
     ax.axis("off")
+    fig.patch.set_facecolor("white")
 
-    for r in real_rooms.values():
-        if r["type_id"] != 7:
-            draw_furniture(ax, r)
+    if site:
+        ax.add_patch(Rectangle((-site["x"], -site["y"]), site["width"], site["depth"], fill=False,
+                               edgecolor="#555555", lw=1.0, linestyle=(0, (8, 3, 2, 3)), zorder=1))
+        ax.text(-site["x"] + 0.15, -site["y"] + site["depth"] - 0.15,
+                f"PLOT {site['width']:.2f} m x {site['depth']:.2f} m", ha="left", va="top",
+                fontsize=7, color="#555555", zorder=2)
 
-    for seg in interior_walls:
-        draw_wall_segment(ax, seg)
-    for seg in exterior_walls:
-        draw_wall_segment(ax, seg)
-    for seg in interior_walls + exterior_walls:
-        draw_door_symbol(ax, seg)
+    for r in plan["rooms"]:
+        if r["type"] == "passage":
+            x0, y0, x1, y1 = r["clear"]
+            ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, facecolor="#f2f2f2", edgecolor="none", zorder=0.5))
+        elif r["type"] == "balcony":
+            x0, y0, x1, y1 = r["clear"]
+            ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, facecolor="white", edgecolor="#bbbbbb",
+                                   hatch="////", lw=0, zorder=0.5))
 
-    draw_room_labels(ax, real_rooms, pts_per_m)
-    draw_building_dimensions(ax, W, D, pts_per_m)
+    draw_furniture(ax, plan)
+    draw_walls(ax, plan)
+    draw_windows(ax, plan)
+    draw_doors(ax, plan)
+    draw_labels(ax, plan, pts_per_m)
+    draw_dimensions(ax, W, D, pts_per_m)
 
-    ax.set_title(title, fontsize=14, fontweight="bold", family="sans-serif", pad=14)
+    entrance = next((d for d in plan["doors"] if d["type"] == "entrance"), None)
+    if entrance:
+        ex = (entrance["start"] + entrance["end"]) / 2
+        ax.annotate("ENTRY", xy=(ex, -0.05), xytext=(ex, -0.9), ha="center", va="center", fontsize=8,
+                    fontweight="bold", arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.0), zorder=7)
 
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_path, dpi=200, facecolor="white", bbox_inches="tight")
+    m = plan["metrics"]
+    subtitle = subtitle or (f"Built-up {m['built_up_area']:.1f} m² ({m['built_up_area'] * SQFT:,.0f} sq ft)"
+                            f"   ·   Carpet {m['carpet_area']:.1f} m² ({m['carpet_area'] * SQFT:,.0f} sq ft)")
+    ax.set_title(f"{title}\n", fontsize=14, fontweight="bold", pad=10)
+    ax.text(0.5, 1.0, subtitle, transform=ax.transAxes, ha="center", va="bottom", fontsize=9, color="#333333")
+
+    if output is None:
+        buf = io.BytesIO()
+        fig.savefig(buf, format=fmt, dpi=dpi, facecolor="white", bbox_inches="tight")
+        plt.close(fig)
+        return buf.getvalue()
+    output = Path(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output, dpi=dpi, facecolor="white", bbox_inches="tight")
     plt.close(fig)
-    return output_path
-
-
-if __name__ == "__main__":
-    ML_DIR = ROOT / "python" / "app" / "ml"
-    if str(ML_DIR) not in sys.path:
-        sys.path.insert(0, str(ML_DIR))
-    from predict import generate_floor_plan  # noqa: E402
-
-    demo_requirements = {
-        "bedrooms": 3,
-        "bathrooms": 2,
-        "kitchens": 1,
-        "living_rooms": 1,
-        "balconies": 2,
-        "storages": 1,
-    }
-
-    print("=" * 70)
-    print("AI FLOOR PLANNER - CAD-STYLE RENDER")
-    print("=" * 70)
-
-    result = generate_floor_plan(demo_requirements)
-    out = ROOT / "dataset" / "generated_plans" / "demo_plan_cad.png"
-    render_cad(result, out)
-
-    print(f"\nRooms: {len(result['rooms'])}")
-    print(f"Plot : {result['plot_width_m']:.2f} m x {result['plot_depth_m']:.2f} m")
-    print(f"Saved: {out}")
-    print("\nDone.")
+    return output

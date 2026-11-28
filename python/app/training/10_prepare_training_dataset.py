@@ -2,8 +2,9 @@ import json
 import random
 from pathlib import Path
 
-INPUT = Path("dataset/training_samples.json")
-OUTPUT_DIR = Path("dataset/training")
+ROOT = Path(__file__).resolve().parents[3]
+INPUT = ROOT / "dataset" / "training_samples.json"
+OUTPUT_DIR = ROOT / "dataset" / "training"
 
 TRAIN_OUT = OUTPUT_DIR / "train.json"
 VAL_OUT = OUTPUT_DIR / "val.json"

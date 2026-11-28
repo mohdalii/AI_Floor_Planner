@@ -46,10 +46,11 @@ venv/
 
 # ============================================================
 # AI / ML MODELS
-# Generated after training - DO NOT COMMIT
+# Generated after training (only the v4 checkpoint the app uses is committed)
 # ============================================================
 
 python/app/models/*.pt
+!python/app/models/room_geometry_v4.pt
 python/app/models/*.pth
 python/app/models/*.pkl
 python/app/models/*.joblib
@@ -128,6 +129,7 @@ reports/
 
 *.dxf
 *.dwg
+!dataset/generated_plans/demo_plan.dxf
 
 
 # ============================================================

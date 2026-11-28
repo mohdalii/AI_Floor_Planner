@@ -21,7 +21,7 @@ import torch
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
-ROOT = Path("D:/ai-floor-planner")
+ROOT = Path(__file__).resolve().parents[3]
 
 TEST_PATH = ROOT / "dataset" / "geometry_v2_training" / "test.json"
 OUTPUT_DIR = ROOT / "dataset" / "geometry_v4_diagnostic"
@@ -33,11 +33,9 @@ MOVE_SIGNIFICANT_THRESHOLD = 0.05   # center displacement, fraction of plot
 RESIZE_SIGNIFICANT_THRESHOLD = 0.15  # relative area change
 RULE_TOLERANCE = 0.03               # gap-to-target allowed before "violation"
 
-sys.path.insert(0, str(ROOT / "python" / "app" / "ml"))
-from predict import load_model, DEVICE, ROOM_COLORS  # noqa: E402
-
-sys.path.insert(0, str(ROOT / "python" / "app" / "training"))
-from geometry._layout._solver import (  # noqa: E402
+sys.path.insert(0, str(ROOT / "python"))
+from app.ml.model import load_model, DEVICE, ROOM_COLORS  # noqa: E402
+from app.solver.layout_solver import (  # noqa: E402
     refine_layout,
     collision_rate,
     boundary_violation_rate,

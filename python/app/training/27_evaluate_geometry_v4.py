@@ -5,7 +5,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
-ROOT = Path(".")
+ROOT = Path(__file__).resolve().parents[3]
 
 TEST_PATH = ROOT / "dataset" / "geometry_v2_training" / "test.json"
 MODEL_PATH = ROOT / "python" / "app" / "models" / "room_geometry_v4.pt"

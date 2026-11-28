@@ -1,0 +1,41 @@
+{
+  "currency": "INR",
+  "year": 2026,
+  "note": "Indicative rates for a single-storey RCC-framed house with brick walls, per sq ft of built-up area. Actual costs depend on the city, site conditions and specification - replace these rates with local contractor quotes.",
+  "tiers": {
+    "basic": {
+      "label": "Basic",
+      "rate_per_sqft": 1600,
+      "description": "Ceramic tiles, standard sanitary and electrical fittings, distemper paint."
+    },
+    "standard": {
+      "label": "Standard",
+      "rate_per_sqft": 2200,
+      "description": "Vitrified tiles, branded fittings, emulsion paint, modular kitchen platform."
+    },
+    "premium": {
+      "label": "Premium",
+      "rate_per_sqft": 3200,
+      "description": "Granite or wooden flooring, premium fittings, false ceilings, designer finishes."
+    }
+  },
+  "breakdown_percent": {
+    "Steel": 24.6,
+    "Cement": 16.4,
+    "Sand": 12.3,
+    "Aggregate": 7.4,
+    "Tiles and flooring": 8.0,
+    "Electrical": 6.8,
+    "Plumbing": 5.5,
+    "Bricks": 4.4,
+    "Paint": 4.1,
+    "Sanitary fittings": 4.1,
+    "Doors": 3.4,
+    "Windows": 3.0
+  },
+  "quantities_per_sqft": {
+    "Cement": {"quantity": 0.4, "unit": "bags (50 kg)"},
+    "Steel": {"quantity": 4.0, "unit": "kg"}
+  },
+  "range_percent": 10
+}

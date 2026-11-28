@@ -2,7 +2,7 @@ import json
 import pickle
 from pathlib import Path
 
-ROOT = Path(".")
+ROOT = Path(__file__).resolve().parents[3]
 
 GRAPH_PATH = ROOT / "dataset" / "resplan_graphs.json"
 DATASET_PATH = ROOT / "dataset" / "ResPlan.pkl"

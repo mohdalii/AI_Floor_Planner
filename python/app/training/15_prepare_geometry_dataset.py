@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-ROOT = Path(".")
+ROOT = Path(__file__).resolve().parents[3]
 
 INPUT_DIR = ROOT / "dataset" / "training"
 OUTPUT_DIR = ROOT / "dataset" / "geometry_training"
