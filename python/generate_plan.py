@@ -3,6 +3,7 @@ Generate a floor plan from the command line.
 
     python python/generate_plan.py --bedrooms 3 --bathrooms 2 --balconies 2 --storages 1
     python python/generate_plan.py --bedrooms 2 --bathrooms 2 --plot 30x40ft --out dataset/generated_plans/2bhk
+    python python/generate_plan.py --bedrooms 3 --halls 2 --separate-dining --sitout
 
 Writes <out>.png (CAD-style drawing), <out>.dxf, <out>.json (the full plan)
 and <out>_stages.png (model prediction -> solver -> final plan).
@@ -41,7 +42,10 @@ def main(argv=None):
     parser.add_argument("--bedrooms", type=int, default=3)
     parser.add_argument("--bathrooms", type=int, default=2)
     parser.add_argument("--balconies", type=int, default=1)
-    parser.add_argument("--storages", type=int, default=0)
+    parser.add_argument("--storages", type=int, default=0, help="a single store room opens off the kitchen")
+    parser.add_argument("--halls", type=int, default=1, choices=[1, 2], help="2 adds a family hall")
+    parser.add_argument("--separate-dining", action="store_true", help="dining room separate from the living room")
+    parser.add_argument("--sitout", action="store_true", help="sit-out at the entrance")
     parser.add_argument("--plot", type=parse_plot, help="plot size, e.g. 30x40ft or 9.1x12.2m (width = road side)")
     parser.add_argument("--variant", type=int, default=0, help="alternative layout number")
     parser.add_argument("--quality", choices=["basic", "standard", "premium"], default="standard")
@@ -50,7 +54,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     requirements = {"bedrooms": args.bedrooms, "bathrooms": args.bathrooms,
-                    "balconies": args.balconies, "storages": args.storages}
+                    "balconies": args.balconies, "storages": args.storages, "halls": args.halls,
+                    "separate_dining": args.separate_dining, "sitout": args.sitout}
     started = time.perf_counter()
     try:
         plan = generate_plan(requirements, plot=args.plot, variant=args.variant, quality=args.quality)

@@ -33,9 +33,19 @@ def test_generate_with_plot(client):
     assert response.json()["building"]["width"] == pytest.approx(9.144)
 
 
+def test_generate_with_optional_rooms(client):
+    response = client.post("/plans/generate", json={"bedrooms": 2, "bathrooms": 1, "halls": 2,
+                                                     "separate_dining": True, "sitout": True})
+    assert response.status_code == 200
+    plan = response.json()
+    assert {"family", "dining", "sitout"} <= {r["type"] for r in plan["rooms"]}
+    assert plan["requirements"]["halls"] == 2
+
+
 @pytest.mark.parametrize("body", [
     {"bedrooms": 9},
     {"bedrooms": 1, "bathrooms": 3},
+    {"bedrooms": 2, "halls": 3},
     {"bedrooms": 2, "plot_width_m": 10},
     {"bedrooms": 2, "quality": "luxury"},
 ])

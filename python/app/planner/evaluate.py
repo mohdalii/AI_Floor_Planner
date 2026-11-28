@@ -5,13 +5,15 @@ Lower is better. Hard requirements cost HARD each, so a plan that meets
 them always beats one that doesn't:
 
   - every room can be entered from the right place (bedrooms and the
-    common bath from the hall or a passage, the kitchen from the dining
-    area, attached baths from a bedroom, ...)
+    common bath from a hall or a passage, the kitchen from the dining
+    area, attached baths from a bedroom, a single store room from the
+    kitchen, ...)
   - rooms meet the code minimum sizes, measured between wall faces
-  - the living room, bedrooms and kitchen get daylight (a window on an
-    outside wall, or a door onto a balcony)
-  - balconies are on the outside, the entrance has frontage on the road
-    side and every passage connects to the hall
+  - the living room, family hall, bedrooms and kitchen get daylight (a
+    window on an outside wall, or a door onto a balcony or the sit-out)
+  - balconies are on the outside, the entrance (or the sit-out in front
+    of it) has frontage on the road side and every passage connects to
+    a hall
 
 Preferences then decide between valid plans: comfortable widths and
 proportions, attached baths next to their own bedroom, little passage
@@ -63,9 +65,22 @@ class Evaluator:
         self.depth = depth
         self.corridor_width = corridor_width
         self.targets = {s.idx: s.target for s in spaces}
-        self.living = next(s.idx for s in spaces if s.kind == "living")
+        self.kind_of = {s.idx: s.kind for s in spaces}
+
+        def first(kind):
+            return next((s.idx for s in spaces if s.kind == kind), None)
+
+        self.living = first("living")
+        self.dining = first("dining")
+        self.family = first("family")
+        self.sitout = first("sitout")
         self.bedrooms = [s.idx for s in spaces if s.kind == "bedroom"]
         self.balconies = [s.idx for s in spaces if s.kind == "balcony"]
+        # open-air spaces: railings on the outside, outside-grade walls to the house
+        self.open_air = self.balconies + ([self.sitout] if self.sitout is not None else [])
+        # what the search moves to the front edge now and then: the hall, or
+        # the sit-out with the hall behind it
+        self.anchor = (self.sitout, self.living) if self.sitout is not None else self.living
         self._cache = {}
 
     def rects(self, tree):
@@ -90,9 +105,10 @@ class Evaluator:
         return (r[2] - r[0]) if r[1] < EPS else 0.0
 
     def balcony_edges(self, rects):
-        """Balcony edges indexed by wall line, for the clear-size lookups."""
+        """Balcony and sit-out edges indexed by wall line, for the
+        clear-size lookups."""
         edges = {}
-        for b in self.balconies:
+        for b in self.open_air:
             x0, y0, x1, y1 = rects[b]
             for key, span in ((("v", round(x0, 6)), (y0, y1)), (("v", round(x1, 6)), (y0, y1)),
                               (("h", round(y0, 6)), (x0, x1)), (("h", round(y1, 6)), (x0, x1))):
@@ -103,8 +119,8 @@ class Evaluator:
         """Width and depth between wall faces - what code minimums apply to.
         Walls onto a balcony are outside walls, so they are thicker."""
         x0, y0, x1, y1 = r
-        outer = RAILING if kind == "balcony" else EXTERIOR_WALL
-        balcony = kind == "balcony"
+        balcony = kind in ("balcony", "sitout")
+        outer = RAILING if balcony else EXTERIOR_WALL
 
         def side(orientation, coord, s, e, boundary):
             if boundary:
@@ -122,29 +138,39 @@ class Evaluator:
              - side("h", y1, x0, x1, y1 > self.depth - EPS))
         return w, h
 
-    def _options(self, space, corridors):
-        """(parent, penalty) ways into a room, most preferred first."""
-        living = self.living
+    def _options(self, space, corridors, family_ok):
+        """(parent, penalty) ways into a room, most preferred first.
+        family_ok: the family hall is connected and can serve as a hall."""
+        living, dining = self.living, self.dining
+        family = [self.family] if family_ok else []
+        dining_room = [dining] if dining is not None else []
         kind = space.kind
         if kind == "bedroom":
-            return [(c, 0) for c in corridors] + [(living, 0)]
+            return ([(c, 0) for c in corridors] + [(living, 0)] + [(f, 0) for f in family]
+                    + [(d, 10) for d in dining_room])
         if kind == "kitchen":
+            if dining is not None:
+                # with a separate dining room, the kitchen opens onto it
+                return [(dining, 0), (living, HARD)] + [(c, HARD) for c in corridors]
             return [(living, 0)] + [(c, HARD) for c in corridors]
         if kind == "bathroom":
             if space.owner is not None:
                 others = [b for b in self.bedrooms if b != space.owner]
                 return ([(space.owner, 0)] + [(b, 60) for b in others]
                         + [(c, 70) for c in corridors] + [(living, 90)])
-            return [(c, 0) for c in corridors] + [(living, 10)]
+            return ([(c, 0) for c in corridors] + [(f, 5) for f in family] + [(living, 10)]
+                    + [(d, 15) for d in dining_room])
         if kind == "storage":
+            if space.kitchen_store:
+                return [(space.owner, 0)]  # the only store room belongs to the kitchen
             return ([(space.owner, 0)] + [(c, 10) for c in corridors] + [(living, 15)]
-                    + [(b, 40) for b in self.bedrooms])
+                    + [(f, 15) for f in family] + [(b, 40) for b in self.bedrooms])
         if kind == "balcony":
             others = [b for b in self.bedrooms if b != space.owner]
             opts = [(space.owner, 0)] + [(b, 30) for b in others]
             if space.owner != living:
                 opts.append((living, 30))
-            return opts
+            return opts + [(f, 30) for f in family if f != space.owner]
         return []
 
     # -- scoring ---------------------------------------------------------
@@ -166,21 +192,32 @@ class Evaluator:
             if explain and cost >= HARD:
                 issues.append(code)
 
-        # passages count only when they connect to the living room
+        # Passages, the dining room and the family hall count only when they
+        # connect to the living room, directly or through each other. They
+        # are joined up as a tree grown from the living room: via[x] is the
+        # hall or passage x opens onto, so the openings drawn later can never
+        # form a loop cut off from the hall.
         corridors = [leaf for leaf in rects if is_corridor(leaf)]
-        hubs = {self.living}
-        pending = list(corridors)
+        order = [self.living]
+        via = {}
+        pending = sorted(corridors) + [h for h in (self.dining, self.family) if h is not None]
         grew = True
         while grew and pending:
             grew = False
             for c in list(pending):
-                if any(shared_length(rects[c], rects[h]) >= PASSAGE_OPENING for h in hubs):
-                    hubs.add(c)
+                need = PASSAGE_OPENING if is_corridor(c) else door_need(self.kind_of[c])
+                hub = next((h for h in order if shared_length(rects[c], rects[h]) >= need), None)
+                if hub is not None:
+                    via[c] = hub
+                    order.append(c)
                     pending.remove(c)
                     grew = True
+        hubs = set(order)
         connected = [c for c in corridors if c in hubs]
         for c in pending:
-            flag(HARD, f"passage {c - CORRIDOR + 1} not connected")
+            if is_corridor(c):
+                flag(HARD, f"passage {c - CORRIDOR + 1} not connected")
+        family_ok = self.family is not None and self.family in hubs
 
         # sizes, proportions, closeness to the model
         exterior = {}
@@ -227,11 +264,24 @@ class Evaluator:
         children = {}
         used = set()
         for space in self.spaces:
-            if space.kind == "living":
+            if space.kind in ("living", "sitout"):
+                continue
+            if space.kind in ("dining", "family"):
+                # entered through the opening that joins it to the halls
+                hub = via.get(space.idx)
+                allowed = (self.living, self.family) if space.kind == "dining" else tuple(order)
+                if hub is None or hub not in allowed:
+                    flag(HARD + 30 * gap(rects[space.idx], rects[self.living]), f"{space.name} does not open off a hall")
+                    continue
+                parents[space.idx] = hub
+                children.setdefault(hub, []).append(space.kind)
+                used.add(hub)
+                add(30 if space.kind == "dining" and hub == self.family else
+                    20 if space.kind == "family" and hub == self.dining else 0, "access")
                 continue
             r = rects[space.idx]
             need = door_need(space.kind)
-            options = self._options(space, connected)
+            options = self._options(space, connected, family_ok)
             chosen = None
             for parent, penalty in options:
                 if shared_length(r, rects[parent]) >= need:
@@ -246,7 +296,7 @@ class Evaluator:
             children.setdefault(parent, []).append(space.kind)
             used.add(parent)
             if penalty >= HARD:
-                flag(penalty, f"{space.name} entered from a passage")
+                flag(penalty, f"{space.name} entered from the wrong room")
             else:
                 add(penalty, "access")
 
@@ -255,9 +305,19 @@ class Evaluator:
                 add(150 * max(kinds.count("bathroom") - 1, 0), "access")
             add(40 * max(kinds.count("balcony") - 1, 0), "access")
 
-        # entrance on the front edge, into the hall or a passage
+        # entrance on the front edge: through the sit-out into the hall, or
+        # straight into the hall (or a passage)
         entrance = None
-        if self.front_length(rects[self.living]) >= ENTRANCE_FRONTAGE:
+        if self.sitout is not None:
+            sitout, living = rects[self.sitout], rects[self.living]
+            entrance = self.sitout
+            if self.front_length(sitout) < ENTRANCE_FRONTAGE:
+                flag(HARD + 10 * sitout[1], "sit-out not on the front")
+            if shared_length(sitout, living) >= door_need("living"):
+                parents[self.living] = self.sitout
+            else:
+                flag(HARD + 30 * gap(sitout, living), "sit-out does not open into the hall")
+        elif self.front_length(rects[self.living]) >= ENTRANCE_FRONTAGE:
             entrance = self.living
         else:
             for c in connected:
@@ -270,16 +330,22 @@ class Evaluator:
         else:
             used.add(entrance)
 
-        # daylight: a window on an outside wall or a door onto a balcony
-        lit_by_balcony = {parents[b] for b in self.balconies if b in parents}
+        # daylight: a window on an outside wall, or a door onto a balcony or
+        # the sit-out; a dining room may borrow light from the hall
+        lit = {parents[b] for b in self.balconies if b in parents}
+        if self.sitout is not None and parents.get(self.living) == self.sitout:
+            lit.add(self.living)
         for space in self.spaces:
-            if space.kind not in ("living", "bedroom", "kitchen"):
+            if space.kind not in ("living", "bedroom", "kitchen", "family", "dining"):
                 continue
             wall = exterior[space.idx]
             if space.idx == entrance:
                 wall -= ENTRANCE_FRONTAGE
-            if wall < WINDOW_WALL and space.idx not in lit_by_balcony:
-                flag(HARD + 100 * (WINDOW_WALL - max(wall, 0.0)), f"{space.name} gets no daylight", "light")
+            if wall < WINDOW_WALL and space.idx not in lit:
+                if space.kind == "dining":
+                    add(150, "light")
+                else:
+                    flag(HARD + 100 * (WINDOW_WALL - max(wall, 0.0)), f"{space.name} gets no daylight", "light")
 
         for c in corridors:
             r = rects[c]
@@ -301,4 +367,4 @@ class Evaluator:
                     add(200, "passages")
 
         return {"score": total, "rects": rects, "parents": parents, "entrance": entrance,
-                "hubs": hubs, "issues": issues, "breakdown": breakdown}
+                "hubs": hubs, "via": via, "issues": issues, "breakdown": breakdown}

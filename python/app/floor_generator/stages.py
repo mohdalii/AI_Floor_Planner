@@ -13,6 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 
+from app.floor_generator.cad_render import entry_door  # noqa: E402
 from app.planner.program import rotate_box  # noqa: E402
 
 COLORS = {
@@ -22,6 +23,9 @@ COLORS = {
     "living": "#90be6d",
     "balcony": "#f4a261",
     "storage": "#cdb4db",
+    "dining": "#b5d99c",
+    "family": "#a7c957",
+    "sitout": "#e9c46a",
     "front_door": "#264653",
     "passage": "#e9ecef",
 }
@@ -53,9 +57,9 @@ def _draw_plan(ax, plan, title):
                                facecolor=COLORS.get(room["type"], "#999999"), edgecolor="black", lw=1.2))
         ax.text(room["x"] + room["width"] / 2, room["y"] + room["depth"] / 2,
                 f"{room['label']}\n{room['carpet_area']:.1f} m²", ha="center", va="center", fontsize=6)
-    for door in plan["doors"]:
-        if door["type"] == "entrance":
-            ax.plot([(door["start"] + door["end"]) / 2], [0], marker="^", color="crimson", ms=9)
+    door = entry_door(plan)
+    if door:
+        ax.plot([(door["start"] + door["end"]) / 2], [0], marker="^", color="crimson", ms=9)
     width, depth = plan["building"]["width"], plan["building"]["depth"]
     ax.set_xlim(-0.3, width + 0.3)
     ax.set_ylim(-0.5, depth + 0.3)

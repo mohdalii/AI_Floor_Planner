@@ -40,6 +40,9 @@ class PlanRequest(BaseModel):
     bathrooms: int = Field(2, ge=1, le=5)
     balconies: int = Field(1, ge=0, le=3)
     storages: int = Field(0, ge=0, le=2)
+    halls: int = Field(1, ge=1, le=2, description="2 adds a family hall")
+    separate_dining: bool = Field(False, description="Dining room separate from the living room")
+    sitout: bool = Field(False, description="Sit-out at the entrance")
     plot_width_m: float | None = Field(None, gt=0, le=100, description="Road frontage of the plot")
     plot_depth_m: float | None = Field(None, gt=0, le=100)
     variant: int = Field(0, ge=0, le=99, description="Alternative layout number")
@@ -93,7 +96,9 @@ def health():
 @app.post("/plans/generate")
 def generate(req: PlanRequest):
     plot = (req.plot_width_m, req.plot_depth_m) if req.plot_width_m else None
-    requirements = req.model_dump(include={"bedrooms", "bathrooms", "balconies", "storages"})
+    requirements = req.model_dump(
+        include={"bedrooms", "bathrooms", "balconies", "storages", "halls", "separate_dining", "sitout"}
+    )
     try:
         return generate_plan(requirements, plot=plot, variant=req.variant, quality=req.quality)
     except PlanError as error:

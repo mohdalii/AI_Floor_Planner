@@ -21,15 +21,25 @@ def _internal_paths(tree):
     return [p for p in node_paths(tree) if not isinstance(get(tree, p), int)]
 
 
+def front_unit(tree, anchor):
+    """The anchor taken out of the tree: the living room, or a sit-out with
+    the living room right behind it. Returns (unit, rest of the tree)."""
+    if isinstance(anchor, tuple):
+        sitout, living = anchor
+        return ("H", sitout, living), remove(remove(tree, sitout), living)
+    return anchor, remove(tree, anchor)
+
+
 def mutate(tree, rng, max_corridors, anchor=None):
-    """One random edit of the tree. `anchor` (the living room) is now and
-    then moved to the front edge, where the entrance has to be."""
+    """One random edit of the tree. `anchor` (the living room, or the
+    sit-out and the living room) is now and then moved to the front edge,
+    where the entrance has to be."""
     if anchor is not None and rng.random() < 0.04:
-        rest = remove(tree, anchor)
+        unit, rest = front_unit(tree, anchor)
         if rng.random() < 0.5:
-            return ("H", anchor, rest)
+            return ("H", unit, rest)
         path = rng.choice(list(node_paths(rest)))
-        return insert(rest, path, anchor, "H", True)
+        return replace(rest, path, ("H", unit, get(rest, path)))
 
     all_leaves = leaves(tree)
     rooms = [leaf for leaf in all_leaves if not is_corridor(leaf)]
@@ -69,7 +79,7 @@ def mutate(tree, rng, max_corridors, anchor=None):
 def anneal(tree, evaluator, rng, iterations, max_corridors, t_start=250.0, t_end=0.5):
     current = best = tree
     current_score = best_score = evaluator.score(tree)
-    anchor = getattr(evaluator, "living", None)
+    anchor = getattr(evaluator, "anchor", getattr(evaluator, "living", None))
     for step in range(iterations):
         temperature = t_start * (t_end / t_start) ** (step / iterations)
         candidate = mutate(current, rng, max_corridors, anchor)

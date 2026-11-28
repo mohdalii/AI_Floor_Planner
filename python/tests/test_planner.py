@@ -116,3 +116,75 @@ def test_small_plot_is_rejected():
 def test_invalid_requirements_are_rejected(requirements):
     with pytest.raises(PlanError):
         generate_plan(requirements)
+
+
+# ---------------------------------------------------------------- optional rooms
+
+WITH_OPTIONS = {"bedrooms": 3, "bathrooms": 2, "balconies": 1, "storages": 1,
+                "halls": 2, "separate_dining": True, "sitout": True}
+
+
+@pytest.fixture(scope="module")
+def plan_options():
+    return generate_plan(WITH_OPTIONS)
+
+
+def _by_type(plan):
+    return {r["type"]: r for r in plan["rooms"]}
+
+
+def test_optional_rooms_pass_every_check(plan_options):
+    failed = [f"{c['label']}: {c['detail']}" for c in plan_options["checks"] if not c["passed"]]
+    assert not failed
+    assert {"sitout", "dining", "kitchen_store"} <= {c["id"] for c in plan_options["checks"]}
+
+
+def test_sit_out_leads_into_the_hall(plan_options):
+    rooms = _by_type(plan_options)
+    assert rooms["sitout"]["y"] == pytest.approx(0.0)
+    assert rooms["sitout"]["entered_from"] == "outside"
+    assert rooms["living"]["entered_from"] == rooms["sitout"]["id"]
+    entrance = next(d for d in plan_options["doors"] if d["type"] == "entrance")
+    assert (entrance["room"], entrance["from"]) == (rooms["living"]["id"], rooms["sitout"]["id"])
+    # the steps: a gap in the sit-out's front railing, in line with the main
+    # door when that is in the front wall of the hall
+    steps = next(d for d in plan_options["doors"] if d["room"] == rooms["sitout"]["id"])
+    assert (steps["from"], steps["orientation"], steps["position"]) == ("outside", "h", 0.0)
+    sitout = rooms["sitout"]
+    assert sitout["x"] - 1e-6 <= steps["start"] < steps["end"] <= sitout["x"] + sitout["width"] + 1e-6
+    if entrance["orientation"] == "h":
+        assert steps["start"] <= (entrance["start"] + entrance["end"]) / 2 <= steps["end"]
+
+
+def test_dining_sits_between_hall_and_kitchen(plan_options):
+    rooms = _by_type(plan_options)
+    assert rooms["living"]["label"] == "Living Room"
+    assert rooms["dining"]["entered_from"] in (rooms["living"]["id"], rooms["family"]["id"])
+    assert rooms["kitchen"]["entered_from"] == rooms["dining"]["id"]
+
+
+def test_family_hall_is_reached_from_a_hall_or_passage(plan_options):
+    rooms = _by_type(plan_options)
+    parent = next(r for r in plan_options["rooms"] if r["id"] == rooms["family"]["entered_from"])
+    assert parent["type"] in ("living", "dining", "passage")
+
+
+def test_optional_rooms_meet_minimums(plan_options):
+    for room in plan_options["rooms"]:
+        if room["type"] in ("dining", "family", "sitout"):
+            spec = SPECS[room["type"]]
+            assert room["carpet_area"] >= spec.min_area - 1e-6, room["id"]
+            assert min(room["clear_width"], room["clear_depth"]) >= spec.min_width - 1e-6, room["id"]
+
+
+def test_single_store_opens_off_the_kitchen(plan_3bhk):
+    rooms = _by_type(plan_3bhk)
+    assert rooms["storage"]["entered_from"] == rooms["kitchen"]["id"]
+    check = next(c for c in plan_3bhk["checks"] if c["id"] == "kitchen_store")
+    assert check["passed"]
+
+
+def test_optional_rooms_are_off_by_default(plan_3bhk):
+    assert not {"dining", "family", "sitout"} & {r["type"] for r in plan_3bhk["rooms"]}
+    assert plan_3bhk["requirements"]["halls"] == 1
+    assert {c["id"] for c in plan_3bhk["checks"]}.isdisjoint({"sitout", "dining"})

@@ -16,6 +16,11 @@ from .standards import (
 
 EPS = 1e-6
 
+# open-air spaces: railings where they meet the outside, and the walls
+# between them and the house are outside walls
+OPEN_AIR = ("balcony", "sitout")
+STEPS_WIDTH = 1.2   # gap in the sit-out's front railing
+
 
 def shared_segment(a, b):
     """(orientation, coord, start, end) of the wall rooms a and b share."""
@@ -53,9 +58,9 @@ class Geometry:
     def wall_thickness(self, orientation, coord, start, end):
         if self.on_boundary(orientation, coord):
             return EXTERIOR_WALL
-        # walls onto a balcony are outside walls of the house
+        # walls onto a balcony or the sit-out are outside walls of the house
         for leaf, r in self.rects.items():
-            if self.kinds[leaf] != "balcony":
+            if self.kinds[leaf] not in OPEN_AIR:
                 continue
             if orientation == "v" and (abs(r[0] - coord) < EPS or abs(r[2] - coord) < EPS):
                 if min(r[3], end) - max(r[1], start) > EPS:
@@ -135,8 +140,27 @@ class Geometry:
         self.doors.append(door)
         return door
 
-    def add_opening(self, a, b):
-        """Doorless opening along the whole shared wall (passage to hall)."""
+    def add_sitout_entry(self, sitout, living):
+        """Main door from the sit-out into the hall, and the gap in the
+        sit-out's front railing for the steps, in line with the door."""
+        door = self.add_door(living, sitout, "living", centred=True, door_type="entrance")
+        x0, _, x1, _ = self.rects[sitout]
+        u0, u1 = self.usable("h", x0, x1)
+        width = min(STEPS_WIDTH, u1 - u0)
+        if width < 0.6:
+            return door
+        mid = (door["start"] + door["end"]) / 2 if door and door["orientation"] == "h" else (x0 + x1) / 2
+        g0 = min(max(mid - width / 2, u0), u1 - width)
+        self._cut("h", 0.0, g0, g0 + width)
+        self.doors.append({
+            "type": "opening", "room": sitout, "from": None, "orientation": "h", "position": 0.0,
+            "start": g0, "end": g0 + width, "width": width, "thickness": RAILING,
+        })
+        return door
+
+    def add_opening(self, a, b, width=None):
+        """Doorless opening between two rooms: along the whole shared wall
+        (passage to hall), or `width` wide in the middle of it (an arch)."""
         seg = shared_segment(self.rects[a], self.rects[b])
         if seg is None:
             return None
@@ -144,6 +168,9 @@ class Geometry:
         u0, u1 = self.usable(orientation, s, e)
         if u1 - u0 < 0.6:
             return None
+        if width is not None and width < u1 - u0:
+            mid = (u0 + u1) / 2
+            u0, u1 = mid - width / 2, mid + width / 2
         thickness = self.wall_thickness(orientation, coord, s, e)
         door = {
             "type": "opening", "room": a, "from": b, "orientation": orientation,
@@ -214,16 +241,21 @@ class Geometry:
             free.append((cursor, e))
         return free
 
-    def add_window(self, leaf, kind):
+    def add_window(self, leaf, kind, extra_sides=()):
+        """Window on the longest free stretch of outside wall; `extra_sides`
+        (e.g. the wall onto the sit-out) are used when there is none."""
         width_wanted = WINDOW_WIDTH.get(kind)
         if width_wanted is None:
             return None
         best = None
-        for orientation, coord, s, e in self.exterior_sides(leaf):
-            u0, u1 = s + self._end_clearance(orientation, s) + 0.1, e - self._end_clearance(orientation, e) - 0.1
-            for a, b in self._free_intervals(orientation, coord, u0, u1):
-                if best is None or b - a > best[3] - best[2]:
-                    best = (orientation, coord, a, b)
+        for sides in (self.exterior_sides(leaf), list(extra_sides)):
+            for orientation, coord, s, e in sides:
+                u0, u1 = s + self._end_clearance(orientation, s) + 0.1, e - self._end_clearance(orientation, e) - 0.1
+                for a, b in self._free_intervals(orientation, coord, u0, u1):
+                    if b - a >= 0.5 and (best is None or b - a > best[3] - best[2]):
+                        best = (orientation, coord, a, b)
+            if best is not None:
+                break
         if best is None:
             return None
         orientation, coord, a, b = best
@@ -262,13 +294,25 @@ class Geometry:
         lines = {}
         railings = []
         for leaf, (x0, y0, x1, y1) in self.rects.items():
-            balcony = self.kinds[leaf] == "balcony"
+            open_air = self.kinds[leaf] in OPEN_AIR
             for orientation, coord, s, e in (("v", x0, y0, y1), ("v", x1, y0, y1),
                                              ("h", y0, x0, x1), ("h", y1, x0, x1)):
-                if balcony and self.on_boundary(orientation, coord):
+                if open_air and self.on_boundary(orientation, coord):
                     railings.append((orientation, coord, s, e))
                     continue
                 lines.setdefault((orientation, round(coord, 6)), []).append((s, e))
+
+        def gaps_removed(orientation, coord, s, e):
+            cuts = sorted(self.cuts.get((orientation, round(coord, 6)), []))
+            cursor = s
+            for g0, g1 in cuts:
+                if g1 <= cursor or g0 >= e:
+                    continue
+                if g0 > cursor:
+                    yield cursor, g0
+                cursor = max(cursor, g1)
+            if e > cursor:
+                yield cursor, e
 
         pieces = []
         for (orientation, coord), intervals in lines.items():
@@ -279,17 +323,8 @@ class Geometry:
                     merged[-1][1] = max(merged[-1][1], e)
                 else:
                     merged.append([s, e])
-            cuts = sorted(self.cuts.get((orientation, coord), []))
             for s, e in merged:
-                cursor = s
-                for g0, g1 in cuts:
-                    if g1 <= cursor or g0 >= e:
-                        continue
-                    if g0 > cursor:
-                        pieces.append((orientation, coord, cursor, g0))
-                    cursor = max(cursor, g1)
-                if e > cursor:
-                    pieces.append((orientation, coord, cursor, e))
+                pieces += [(orientation, coord, a, b) for a, b in gaps_removed(orientation, coord, s, e)]
 
         out = []
         for orientation, coord, s, e in pieces:
@@ -304,5 +339,6 @@ class Geometry:
                 e = limit if e > limit - EXTERIOR_WALL - EPS else e
             out.append({"kind": kind, "rect": self._wall_rect(orientation, coord, s, e, thickness)})
         for orientation, coord, s, e in railings:
-            out.append({"kind": "railing", "rect": self._wall_rect(orientation, coord, s, e, RAILING)})
+            for a, b in gaps_removed(orientation, coord, s, e):
+                out.append({"kind": "railing", "rect": self._wall_rect(orientation, coord, a, b, RAILING)})
         return out

@@ -6,11 +6,17 @@ per room with its target size, the room it is entered from, and where
 the model placed it. The arrangement is rotated so the front door ends
 up on the bottom edge - the planner always puts the entrance on the
 front (road) side of the building.
+
+Rooms the model was never trained on - a separate dining room, a second
+(family) hall and a sit-out - are added here with the position they
+should have relative to the rooms the model did place.
 """
 
 from dataclasses import dataclass
 
-from .standards import SPECS, RoomSpec, living_target
+from .standards import (
+    KITCHEN_STORE_TARGET, SPECS, RoomSpec, dining_target, family_target, living_target, sitout_target,
+)
 
 TYPE_NAMES = {0: "bedroom", 1: "bathroom", 2: "kitchen", 3: "living",
               4: "balcony", 5: "storage", 7: "front_door"}
@@ -19,15 +25,17 @@ TYPE_NAMES = {0: "bedroom", 1: "bathroom", 2: "kitchen", 3: "living",
 @dataclass
 class Space:
     idx: int
-    kind: str                 # living, bedroom, kitchen, bathroom, balcony, storage
+    kind: str                 # living, bedroom, kitchen, bathroom, balcony, storage,
+                              # dining, family (second hall), sitout
     name: str                 # unique id, e.g. "bedroom_2"
     label: str                # drawing label
     spec: RoomSpec
     target: float             # m2
     owner: int | None = None  # room it should open from
     model_center: tuple = (0.5, 0.5)
-    model_index: int = -1
+    model_index: int = -1     # -1 for rooms the model does not place
     master: bool = False
+    kitchen_store: bool = False  # the only store room, opening off the kitchen
 
 
 def _front_side(door, bbox):
@@ -78,9 +86,11 @@ def oriented_boxes(rooms, boxes):
     return out, sx / sy
 
 
-def build_program(rooms, boxes, attach_map):
+def build_program(rooms, boxes, attach_map, options=None):
     """rooms: the model's room list; boxes: solved (cx, cy, w, h) boxes;
-    attach_map: the solver's house rules (room -> room it belongs to)."""
+    attach_map: the solver's house rules (room -> room it belongs to);
+    options: {"separate_dining", "family_hall", "sitout"} - optional rooms."""
+    options = options or {}
     placed, aspect = oriented_boxes(rooms, boxes)
 
     def area(i):
@@ -99,6 +109,9 @@ def build_program(rooms, boxes, attach_map):
              + by_type.get("storage", []))
     space_of = {model_i: k for k, model_i in enumerate(order)}
     living_space = space_of[by_type["living"][0]]
+    kitchen_space = space_of[by_type["kitchen"][0]] if by_type.get("kitchen") else None
+    stores = by_type.get("storage", [])
+    separate_dining = bool(options.get("separate_dining"))
 
     # Bathrooms: always keep one common bath that guests can reach from the
     # hall; the others are attached to the largest bedrooms, following the
@@ -131,8 +144,8 @@ def build_program(rooms, boxes, attach_map):
         partner = attach_map.get(i)
 
         if kind == "living":
-            space.label = "Living / Dining"
-            space.target = living_target(n_bed)
+            space.label = "Living Room" if separate_dining else "Living / Dining"
+            space.target = living_target(n_bed, separate_dining)
         elif kind == "bedroom":
             space.master = i == bedrooms[0]
             if space.master:
@@ -157,8 +170,13 @@ def build_program(rooms, boxes, attach_map):
             if space.owner == living_space:
                 space.target = 4.2
         elif kind == "storage":
-            space.owner = space_of.get(partner, living_space)
             space.label = "Store"
+            if len(stores) == 1 and kitchen_space is not None:
+                # a single store room is the kitchen's store
+                space.owner, space.kitchen_store = kitchen_space, True
+                space.target = KITCHEN_STORE_TARGET
+            else:
+                space.owner = space_of.get(partner, living_space)
         spaces.append(space)
 
     for kind in ("balcony", "storage"):
@@ -167,4 +185,29 @@ def build_program(rooms, boxes, attach_map):
             for n, s in enumerate(same, 1):
                 s.label = f"{s.label} {n}"
 
+    spaces += _optional_rooms(spaces, options, n_bed)
     return spaces, aspect
+
+
+def _optional_rooms(spaces, options, n_bed):
+    """Dining room, family hall and sit-out, positioned in the model's
+    (rotated, unit-square) frame relative to the hall and the kitchen."""
+    living = next(s for s in spaces if s.kind == "living")
+    kitchen = next((s for s in spaces if s.kind == "kitchen"), None)
+    lx, ly = living.model_center
+    extra = []
+
+    def add(kind, label, target, center, owner=None):
+        extra.append(Space(idx=len(spaces) + len(extra), kind=kind, name=f"{kind}_1", label=label,
+                           spec=SPECS[kind], target=target, owner=owner, model_center=center))
+
+    if options.get("separate_dining"):
+        kx, ky = kitchen.model_center if kitchen else (lx, ly)
+        add("dining", "Dining", dining_target(n_bed), ((lx + kx) / 2, (ly + ky) / 2), living.idx)
+        if kitchen is not None:
+            kitchen.owner = extra[-1].idx
+    if options.get("family_hall"):
+        add("family", "Family Hall", family_target(n_bed), (lx, min(ly + 0.3, 0.95)), living.idx)
+    if options.get("sitout"):
+        add("sitout", "Sit-out", sitout_target(n_bed), (lx, 0.0))
+    return extra

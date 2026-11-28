@@ -29,6 +29,16 @@ FURN_FILL = "#f4f4f4"
 FURN_LW = 0.8
 
 
+def entry_door(plan):
+    """Where you walk in from the road: the steps through the sit-out's
+    railing, or the main door when there is no sit-out. Either way an
+    opening in the front wall (y = 0)."""
+    doors = plan["doors"]
+    front = next((d for d in doors if d.get("from") == "outside" and d["orientation"] == "h"
+                  and abs(d["position"]) < 1e-6), None)
+    return front or next((d for d in doors if d["type"] == "entrance"), None)
+
+
 def feet_inches(m):
     total_in = round(m * M_TO_FT * 12.0)
     feet, inches = divmod(total_in, 12)
@@ -386,7 +396,8 @@ def draw_furniture(ax, plan):
     keepouts = _door_keepouts(plan)
     kitchen = next((r for r in plan["rooms"] if r["type"] == "kitchen"), None)
     kitchen_center = None
-    if kitchen:
+    # with a separate dining room the hall only gets the sofa set
+    if kitchen and not any(r["type"] == "dining" for r in plan["rooms"]):
         kitchen_center = (kitchen["x"] + kitchen["width"] / 2, kitchen["y"] + kitchen["depth"] / 2)
     for r in plan["rooms"]:
         room = tuple(r["clear"])
@@ -397,6 +408,10 @@ def draw_furniture(ax, plan):
             _wardrobe(ax, room, walls, keepouts, [bed] if bed else [])
         elif r["type"] == "living":
             _living(ax, room, walls, keepouts, kitchen_center)
+        elif r["type"] == "family":
+            _living(ax, room, walls, keepouts, None)
+        elif r["type"] == "dining":
+            _dining_table(ax, room, keepouts, [])
         elif r["type"] == "kitchen":
             _kitchen(ax, room, sides, keepouts)
         elif r["type"] == "bathroom":
@@ -539,6 +554,11 @@ def render_plan(plan, output=None, title="FLOOR PLAN", subtitle=None, fmt="png",
             x0, y0, x1, y1 = r["clear"]
             ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, facecolor="white", edgecolor="#bbbbbb",
                                    hatch="////", lw=0, zorder=0.5))
+        elif r["type"] == "sitout":
+            # paved, covered sit-out
+            x0, y0, x1, y1 = r["clear"]
+            ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, facecolor="white", edgecolor="#bbbbbb",
+                                   hatch="++", lw=0, zorder=0.5))
 
     draw_furniture(ax, plan)
     draw_walls(ax, plan)
@@ -547,7 +567,7 @@ def render_plan(plan, output=None, title="FLOOR PLAN", subtitle=None, fmt="png",
     draw_labels(ax, plan, pts_per_m)
     draw_dimensions(ax, W, D, pts_per_m)
 
-    entrance = next((d for d in plan["doors"] if d["type"] == "entrance"), None)
+    entrance = entry_door(plan)
     if entrance:
         ex = (entrance["start"] + entrance["end"]) / 2
         ax.annotate("ENTRY", xy=(ex, -0.05), xytext=(ex, -0.9), ha="center", va="center", fontsize=8,
