@@ -2,7 +2,7 @@
 
 Generate buildable residential floor plans from a list of rooms.
 
-You choose the rooms you need - bedrooms, bathrooms, halls, balconies and store rooms, a separate dining room, a sit-out at the entrance and car parking if you want them - and, optionally, your plot size and how much of it to build on. A transformer trained on thousands of real apartment plans proposes where the rooms go, a rule-based solver and a space planner turn that into a plan with walls, doors and windows that meets Indian building-code room sizes, and the app gives you a CAD drawing, a room schedule, a cost estimate and the list of checks the plan passes. You can then change anything by hand - move and stretch walls, add or remove rooms, doors and windows - and every change is redrawn and checked again - and see the house as a furnished 3D model on its plot.
+You choose the rooms you need - bedrooms, bathrooms, halls, balconies and store rooms, a separate dining room, a sit-out at the entrance and car parking if you want them - and, optionally, your plot size and how much of it to build on. A transformer trained on 13,600 real apartment plans proposes where the rooms go, a rule-based solver and a space planner turn that into a plan with walls, doors and windows that meets Indian building-code room sizes, and the app gives you a CAD drawing, a room schedule, a cost estimate and the list of checks the plan passes. You can then change anything by hand - move and stretch walls, add or remove rooms, doors and windows - and every change is redrawn and checked again - and see the house as a furnished 3D model on its plot.
 
 ![A generated 3 BHK plan](dataset/generated_plans/demo_plan.png)
 
@@ -18,6 +18,20 @@ You choose the rooms you need - bedrooms, bathrooms, halls, balconies and store 
 - **Cost estimate** - per-square-foot estimate for basic, standard and premium construction, split into materials and trades, with cement and steel quantities.
 - **Alternatives** - "Another layout" asks the model for a different arrangement of the same rooms, drawn as the next revision.
 - **Accounts** - save plans to a drawing register, rename them, reopen them in the planner later.
+
+## Tech stack
+
+| Part | Technology | Used for |
+| --- | --- | --- |
+| Model | Python, PyTorch | The room-layout transformer: training and prediction |
+| Generator service | FastAPI, Pydantic, Uvicorn | Solver, space planner, checks and cost, behind a typed API |
+| Drawings | Matplotlib, ezdxf | CAD-style PNG and layered DXF for AutoCAD |
+| API server | Node.js, Express, Mongoose | Accounts, saved plans, and passing requests to the generator |
+| Database | MongoDB | Users and saved plans |
+| Accounts | JSON Web Tokens, bcrypt | Login sessions and password hashing |
+| Web client | React 19, React Router, Axios, Vite | The planner, plan editor and drawing register, with hand-written CSS |
+| 3D model | Three.js | Furnished 3D view and GLB export, built in the browser |
+| Tests | pytest, Node test runner | 106 tests across the three parts |
 
 ## The web app
 
@@ -59,7 +73,7 @@ flowchart LR
     H -->|rebuild| E
 ```
 
-1. **Geometry model** (`python/app/ml`). `RoomGeometryV4` is a 3-layer transformer encoder (463k parameters). Each room is a token made of its type, its index within that type and the plan's global features (plot area, layout style, room counts); the model predicts a box (centre, width, height) for every room. It was trained on the [ResPlan](https://www.kaggle.com/datasets/resplan/resplan) dataset of 17,000 residential plans.
+1. **Geometry model** (`python/app/ml`). `RoomGeometryV4` is a 3-layer transformer encoder (463k parameters). Each room is a token made of its type, its index within that type and the plan's global features (plot area, layout style, room counts); the model predicts a box (centre, width, height) for every room. It was trained on 13,600 plans from the [ResPlan](https://www.kaggle.com/datasets/resplan/resplan) dataset of 17,000 residential plans; the rest were kept for validation and testing.
 2. **Rule-based solver** (`python/app/solver`). The raw boxes overlap (about 30% of room pairs). The solver moves rooms with a tiered cost - first remove overlaps, then satisfy the house rules (attached bath next to its bedroom, kitchen next to the hall, entrance and balconies on the outside), and only then stay close to the prediction.
 3. **Space planner** (`python/app/planner`). The solved arrangement is turned into a *slicing tree*: the building rectangle is cut in two by a wall, each half is cut again, and so on, with rooms as leaves. Every slicing tree fills the building exactly, and each cut is placed by area so rooms get their target sizes. On a plot, the rectangle is the plot itself and the part of it the house doesn't need (the plot less the plinth area and the parking) is shared out between *open leaves*, so the house - every leaf that isn't open - can take any shape made of rectangles; the search adds, moves and removes open leaves like rooms, and open ground has to reach the edge of the plot. Whenever there is open ground, the entrance has to open onto a front yard - open ground in front of the door that reaches the road - and open ground anywhere else costs a little, so the spare part of the plot ends up in front of the house. Walls follow the rooms: a wall with a room on the other side is an inside wall, anything else is an outside wall. Simulated annealing then edits the tree (swapping rooms, flipping cuts, moving rooms, adding a passage) to satisfy the hard rules (code minimum sizes, every room enterable from the right place, daylight, entrance frontage) and the preferences (comfortable proportions, little passage area, staying close to the model's arrangement). The search starts from the model's arrangement, from the same arrangement with the hall moved to the front, and from a generic zoned layout; the best result wins. A family hall, a separate dining room and a sit-out are placed by the planner alone: every plan the model learnt from has exactly one living room and none of these, so they are added next to the rooms they belong with (the family hall behind the living room, the dining room on the kitchen's side, the sit-out in front of the main door) and the rules above keep them there.
 4. **Openings, drawings and cost**. Doors, windows, walls and the final checks are computed once (`planner/openings.py`, `planner/builder.py`) and drawn by the web viewer, the PNG renderer (`floor_generator/cad_render.py`) and the DXF exporter (`dxf/export.py`). The cost estimate (`cost/`) multiplies the built-up area by a per-square-foot rate.
@@ -126,7 +140,7 @@ Plan generation, downloads and cost estimates work without an account; saving pl
 
 ## Getting started
 
-**Prerequisites:** Python 3.11+ (developed on 3.13), Node.js 20+. MongoDB is optional - install it, use a MongoDB Atlas connection string, or run the bundled local database (`npm run db`).
+**Prerequisites:** Python 3.11+ (developed on 3.13), Node.js 20.19+ or 22.12+. MongoDB is optional - install it, use a MongoDB Atlas connection string, or run the bundled local database (`npm run db`).
 
 ```bash
 # Python (from the repository root)
@@ -267,3 +281,7 @@ dataset/                 ResPlan (download separately), example outputs, diagnos
 - Floor plan data: **ResPlan** - *A large-scale vector-graph dataset of 17,000 residential floor plans*, [Kaggle](https://www.kaggle.com/datasets/resplan/resplan), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `dataset/resplan_utils.py` comes from the dataset's authors. Because of the dataset licence, the trained model and anything derived from it are for non-commercial use.
 - Room size minimums: National Building Code of India 2016, Part 3, as adopted in the model building bye-laws.
 - Cost thumb rules: common Indian construction estimating practice (cement ~0.4 bags and steel ~4 kg per sq ft of built-up area).
+
+## Author
+
+**Mohammed Ali**: [Portfolio](https://mohdali.vercel.app/) · [GitHub](https://github.com/mohdalii)
